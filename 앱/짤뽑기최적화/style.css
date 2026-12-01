@@ -54,7 +54,7 @@ main {
 /* 하단 탭 — 손가락 닿는 높이 44px 이상 */
 .tabs {
   position: fixed; inset: auto 0 0 0; z-index: 10;
-  display: grid; grid-template-columns: repeat(4, 1fr);
+  display: grid; grid-template-columns: repeat(5, 1fr);
   padding-bottom: env(safe-area-inset-bottom);
   background: var(--bg); /* 2026-11-28 97%였을 때 뒤 글이 비쳐 보임 */
   border-top: 1px solid var(--line);
@@ -630,3 +630,14 @@ button.line { color: var(--ink); background: transparent; border: 1px solid var(
 .qbar { justify-content: flex-end; }
 .tok .cachehit { color: var(--ok, #6fbf73); font-weight: 600; }
 .tok .cachemiss { color: var(--dim); }
+
+/* 사고 조종 탭 (think.js, 2026-12-01) */
+.th .seg button { display: flex; flex-direction: column; gap: 2px; line-height: 1.2; }
+.th-act { margin-top: 14px; }
+.th-h { font-size: 15px; margin: 20px 0 6px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.th-box { white-space: pre-wrap; word-break: break-word; border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; background: var(--card); min-height: 64px; line-height: 1.5; font-size: 14px; }
+.th-base { color: var(--dim); }
+.th-ans { font-size: 15px; }
+.th-wait { color: var(--dim); }
+#thRegen { margin-top: 10px; width: 100%; }
+#thGo, #thPause { width: 100%; }
