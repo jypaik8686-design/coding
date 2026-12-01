@@ -4,7 +4,7 @@
 // 화면 넷: 뽑기 / 비서 / 보관함 / 취향. 글자 데이터는 localStorage, 그림(보관한 것, 참고 그림)은 IndexedDB.
 
 import { PERSONA_PARTS, partState, buildPersona, MODEL_CHOICES } from "./assistant.js";
-import { FRAMEWORKS, THINK_RULE, SCHEMA_FIRST, SCHEMA_STEER, steerText, partialFields, readSSE } from "./think.js"; // 비서 사고 조종 (2026-12-01)
+import { FRAMEWORKS, THINK_RULE, SCHEMA_FIRST, SCHEMA_STEER, steerText, partialFields, readSSE, normChecks, LOCK } from "./think.js"; // 비서 사고 조종 (2026-12-01)
 import { PRESETS } from "./presets.js";
 // 받은 파일을 블록으로 펼치는 것은 해체기와 같은 코드를 쓴다(같은 주소 아래 있어서 바로 불러옴). 해체기 폴더를 옮기면 이 줄도 고친다.
 import { parseFile, vaultItems } from "../해체기/risu.js";
@@ -1671,7 +1671,7 @@ async function ask(text, opts = {}) {
         body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig, safetySettings: SAFETY, ...(opts.searched ? { tools: [{ google_search: {} }] } : {}) }),
       });
     };
-    let j, raw, rsOut = "";
+    let j, raw, rsOut = "", ck = [];
     if (fw) {
       // 구조화 출력 {reasoning, answer}을 스트리밍으로 받으며 추론을 바로 띄운다 (think.js)
       const gc = { ...conf, responseMimeType: "application/json", responseSchema: opts.steer ? SCHEMA_STEER : SCHEMA_FIRST };
@@ -1685,6 +1685,7 @@ async function ask(text, opts = {}) {
       raw = String(f.answer ?? "").trim();
       const cont = String(f.reasoning ?? "").trim();
       rsOut = opts.steer ? (cont ? `${opts.steer}\n${cont}` : opts.steer) : cont;
+      ck = normChecks(f.checks);
     } else {
       let res = await post(conf);
       if (res.status === 400 && conf.mediaResolution) res = await post({ temperature: conf.temperature }); // 해상도 설정을 모르는 모델이면 그 칸만 빼고 한 번 더
@@ -1705,7 +1706,7 @@ async function ask(text, opts = {}) {
       if (e) e.memo = memo;
       saved.push([code, memo]);
     }
-    d.chat.push({ role: "model", text: out || "(메모만 남김)", at: Date.now(), ...(rsOut ? { rs: rsOut, fw, ...(opts.steer ? { ed: 1 } : {}) } : {}), ...(saved.length ? { mm: saved } : {}), ...(j.usageMetadata ? { tok: [j.usageMetadata.promptTokenCount || 0, j.usageMetadata.candidatesTokenCount || 0, j.usageMetadata.cachedContentTokenCount || 0, j.usageMetadata.thoughtsTokenCount || 0] } : {}), brk: sizeParts(sys, contents, pics, conf) });
+    d.chat.push({ role: "model", text: out || "(메모만 남김)", at: Date.now(), ...(rsOut ? { rs: rsOut, fw, ...(opts.steer ? { ed: 1 } : {}) } : {}), ...(ck.length ? { ck } : {}), ...(saved.length ? { mm: saved } : {}), ...(j.usageMetadata ? { tok: [j.usageMetadata.promptTokenCount || 0, j.usageMetadata.candidatesTokenCount || 0, j.usageMetadata.cachedContentTokenCount || 0, j.usageMetadata.thoughtsTokenCount || 0] } : {}), brk: sizeParts(sys, contents, pics, conf) });
     scrollAi = true; // 새 답의 첫머리로
     if (doc && ui.attachDoc === doc) ui.attachDoc = null; // 파일도 보낸 한 번만
     if (fileImg) clearAttach(); // 사진은 보낸 한 번만. 실패하면 남겨 두어 다시 보낼 수 있다
@@ -2077,7 +2078,11 @@ function msgHtml(m, i, fold = false) {
   // 사고 조종으로 받은 답은 추론을 접어 둔다. 마지막 답이면 추론을 고쳐 다시 답하게 할 수 있다 (2026-12-01).
   const isLast = i === store.data.chat.length - 1;
   const rsBox = typeof m.rs === "string" && m.rs ? `<details class="rs"><summary>추론 보기${m.fw && FRAMEWORKS[m.fw] ? ` · ${FRAMEWORKS[m.fw].이름}` : ""}${m.ed ? " · 고친 추론에서" : ""}</summary><div class="th-box">${esc(m.rs)}</div>${isLast && !asking && !steer ? `<button type="button" class="ghost sm" data-resteer="${i}">추론 고쳐서 다시 답하기</button>` : ""}</details>` : "";
-  return `<div class="msg ai">${rsBox}${all}${parts || esc(m.text)}${memoLine}${tok}</div>`;
+  // 요구사항 체크표 (2026-12-01): 비서가 뽑은 요구마다 답에 담겼는지. 마지막 답의 ✗를 누르면 그 요구를 못 박고 다시 답한다.
+  const ckList = Array.isArray(m.ck) ? m.ck.filter((x) => Array.isArray(x) && typeof x[0] === "string") : [];
+  const miss = ckList.filter((x) => !x[1]).length;
+  const ckBox = ckList.length ? `<details class="ck"${miss ? " open" : ""}><summary>요구 ${ckList.length}개 중 ${ckList.length - miss}개 담김${miss ? ` · <b class="ckmiss">${miss}개 빠짐</b>` : " ✓"}</summary><ul>${ckList.map((x, k) => `<li class="${x[1] ? "ok" : "no"}"><span>${x[1] ? "✓" : "✗"} ${esc(x[0])}${x[2] ? ` <small>${esc(x[2])}</small>` : ""}</span>${!x[1] && isLast && !asking && !steer && m.rs ? `<button type="button" class="ghost mini" data-ckfix="${i}:${k}">이 요구 넣어 다시</button>` : ""}</li>`).join("")}</ul>${miss >= 2 && isLast && !asking && !steer && m.rs ? `<button type="button" class="ghost sm" data-ckfix="${i}:all">빠진 요구 전부 넣어 다시</button>` : ""}</details>` : "";
+  return `<div class="msg ai">${ckBox}${rsBox}${all}${parts || esc(m.text)}${memoLine}${tok}</div>`;
 }
 
 // ── 화면 ────────────────────────────────────────────────────
@@ -2131,7 +2136,12 @@ function paintLive() {
 }
 const waitHtml = (plain) => (live ? liveBox() : plain);
 // 멈춘 뒤(또는 받은 답의 추론을 고칠 때) 고치는 칸.
-const steerBox = () => (!asking && steer ? `<div class="msg ai steer"><p class="hint">${steer.redo ? "이 답을 낸 추론" : "멈춘 자리까지 받은 추론"}. 고치고 누르면 비서가 고친 추론을 맞는 것으로 두고 이어서 생각해 답을 다시 만듦.</p><textarea data-steer rows="9" aria-label="비서 추론 고치기">${esc(steer.text)}</textarea><div class="acts2"><button type="button" data-steergo>이 추론으로 답 다시 만들기</button><button type="button" class="ghost" data-steerno>그만두기</button></div></div>` : "");
+// 고치는 칸. 위는 줄마다 누르는 버튼(고정·지우기·여기부터 다시), 아래 접힌 칸은 글로 직접 고치기 (2026-12-01 ‘추론 줄 누르기’).
+function steerLines() {
+  const ls = steer.text.split("\n");
+  return `<ol class="slines">${ls.map((l, k) => (l.trim() ? `<li class="${l.startsWith(LOCK) ? "lock" : ""}"><span class="sl">${esc(l)}</span><span class="sb"><button type="button" class="ghost mini" data-sl="lock" data-k="${k}" aria-pressed="${l.startsWith(LOCK)}">${l.startsWith(LOCK) ? "고정 풀기" : "고정"}</button><button type="button" class="ghost mini" data-sl="del" data-k="${k}">지우기</button><button type="button" class="ghost mini" data-sl="cut" data-k="${k}">여기부터 다시</button></span></li>` : "")).join("")}</ol>`;
+}
+const steerBox = () => (!asking && steer ? `<div class="msg ai steer"><p class="hint">${steer.redo ? "이 답을 낸 추론" : "멈춘 자리까지 받은 추론"}. 줄을 누르거나 고친 뒤 아래 버튼: 비서가 고친 추론을 맞는 것으로 두고 이어서 생각해 답을 다시 만듦. ‘고정’한 줄은 비서가 반드시 지킴, ‘여기부터 다시’는 그 줄과 아래를 지우고 거기서부터 다시 생각함.</p>${steerLines()}<details class="sedit"${steer.typing ? " open" : ""}><summary>글로 직접 고치기·더하기</summary><textarea data-steer rows="8" aria-label="비서 추론 고치기">${esc(steer.text)}</textarea></details><div class="acts2"><button type="button" data-steergo>이 추론으로 답 다시 만들기</button><button type="button" class="ghost" data-steerno>그만두기</button></div></div>` : "");
 // 멈춘 추론을 버린다. 답 없이 남은 질문은 대화에서 떼고, keepQ면 입력칸에 되돌린다.
 function dropSteer(keepQ) {
   if (!steer) return;
@@ -2139,6 +2149,18 @@ function dropSteer(keepQ) {
   if (!steer.redo && last?.role === "user" && last.text === steer.q) { d.chat.pop(); if (keepQ) askDraft = steer.q; }
   steer = null;
   store.persist();
+}
+// 추론 줄 누르기: 고정(앞에 '고정: '), 지우기, 여기부터 다시(그 줄과 아래를 지움)
+function wireSteerLines() {
+  document.querySelectorAll("[data-sl]").forEach((b) => b.addEventListener("click", () => {
+    if (!steer) return;
+    const ls = steer.text.split("\n"), k = Number(b.dataset.k), l = ls[k] ?? "";
+    if (b.dataset.sl === "lock") ls[k] = l.startsWith(LOCK) ? l.slice(LOCK.length) : LOCK + l;
+    else if (b.dataset.sl === "del") ls.splice(k, 1);
+    else if (b.dataset.sl === "cut") ls.splice(k);
+    steer.text = ls.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd();
+    render();
+  }));
 }
 // 고친 추론으로 다시 묻는다. 끝의 질문(과 옛 답)을 떼고 같은 질문을 다시 보낸다. 못 받으면 되살린다.
 async function steerGo() {
@@ -3368,7 +3390,23 @@ function wireAsk() {
   // 비서 사고 조종 (2026-12-01)
   document.querySelectorAll("[data-tfw]").forEach((b) => b.addEventListener("click", () => { d.settings.thinkFw = b.dataset.tfw; store.save(); }));
   document.querySelectorAll("[data-tpause]").forEach((b) => b.addEventListener("click", () => { if (!asking) return; pausing = true; asking.abort(); }));
-  document.querySelectorAll("[data-steer]").forEach((t) => t.addEventListener("input", () => { if (steer) steer.text = t.value; }));
+  // 글로 고치면 위 줄 목록만 그 자리에서 다시 그린다. 화면 전체를 다시 그리면(예: change 때 render) 바로 누른 ‘다시 만들기’가 사라진 버튼에 눌려 안 먹는다.
+  document.querySelectorAll("[data-steer]").forEach((t) => t.addEventListener("input", () => {
+    if (!steer) return;
+    steer.text = t.value; steer.typing = true;
+    document.querySelectorAll(".slines").forEach((ol) => { ol.outerHTML = steerLines(); });
+    wireSteerLines();
+  }));
+  wireSteerLines();
+  // 체크표의 빠진 요구를 못 박고 다시 답하기
+  document.querySelectorAll("[data-ckfix]").forEach((b) => b.addEventListener("click", () => {
+    const [i, k] = b.dataset.ckfix.split(":"), m = d.chat[Number(i)], u = d.chat[Number(i) - 1];
+    if (asking || steer || !m?.rs || u?.role !== "user" || Number(i) !== d.chat.length - 1) return;
+    const want = (m.ck || []).filter((x, n) => !x[1] && (k === "all" || n === Number(k))).map((x) => `${LOCK}요구 '${x[0]}'를 답 블록에 반드시 담는다`);
+    if (!want.length) return;
+    steer = { text: `${m.rs}\n${want.join("\n")}`, q: u.text, redo: true };
+    steerGo();
+  }));
   document.querySelectorAll("[data-steergo]").forEach((b) => b.addEventListener("click", steerGo));
   document.querySelectorAll("[data-steerno]").forEach((b) => b.addEventListener("click", () => { dropSteer(true); render(); }));
   document.querySelectorAll("[data-resteer]").forEach((b) => b.addEventListener("click", () => {
