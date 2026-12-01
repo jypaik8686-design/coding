@@ -4,7 +4,7 @@
 // 화면 넷: 뽑기 / 비서 / 보관함 / 취향. 글자 데이터는 localStorage, 그림(보관한 것, 참고 그림)은 IndexedDB.
 
 import { PERSONA_PARTS, partState, buildPersona, MODEL_CHOICES } from "./assistant.js";
-import { thinkHTML, wireThink } from "./think.js"; // 사고 조종 탭 (2026-12-01)
+import { FRAMEWORKS, THINK_RULE, SCHEMA_FIRST, SCHEMA_STEER, steerText, partialFields, readSSE } from "./think.js"; // 비서 사고 조종 (2026-12-01)
 import { PRESETS } from "./presets.js";
 // 받은 파일을 블록으로 펼치는 것은 해체기와 같은 코드를 쓴다(같은 주소 아래 있어서 바로 불러옴). 해체기 폴더를 옮기면 이 줄도 고친다.
 import { parseFile, vaultItems } from "../해체기/risu.js";
@@ -75,6 +75,7 @@ const SHAPE = () => ({
     bgOn: false, // 배경 깔기. 끄면 배경 칸 대신 simple background (2026-11-27)
     autoMemo: false, // 최적화판: 켜면 서랍에 새 그림을 넣을 때 비서가 한 번 보고 메모를 남긴다 (그 그림이 구글로 한 번 감). 2026-11-27 사용자: 처음엔 끔 (노출 그림이 구글 차단에 걸림)
     memoOff1: 0, // 옛 데이터의 autoMemo를 한 번만 껐다는 표시
+    thinkFw: "steps", // 비서 사고 방식 (think.js FRAMEWORKS 키, 또는 "off"). 2026-12-01 사용자: 비서 사고를 조종. 켜면 추론을 받는 대로 보이고 멈춰서 고칠 수 있다
   },
   taste: { style: DEFAULT_STYLE, negative: DEFAULT_NEG, seeded: true, negSplit: true },
   draft: { scene: sceneOf(DEFAULT_SLOTS), slots: { ...DEFAULT_SLOTS }, neg: "", seedLock: false, seed: null, seeded: true, chars: [], i2i: { on: false, strength: 0.7, noise: 0 } },
@@ -1381,6 +1382,8 @@ let tagsErr = "";       // 실패했을 때 이유 한 줄
 let asking = null;      // AbortController
 let askErr = "";
 let askDraft = "";      // 쓰는 중인 질문. 화면이 다시 그려져도 남긴다
+// 비서 사고 조종 (2026-12-01). live: 받는 중인 추론·답 { rs, ans, base(고친 추론), fw }. steer: 멈췄거나 고치려는 추론 { text, q(질문), redo(이미 받은 답을 고치는 중) }.
+let live = null, steer = null, pausing = false;
 let scrollAi = false;
 
 async function loadTags() {
@@ -1604,6 +1607,8 @@ async function ask(text, opts = {}) {
   const model = (s.aiModel === "custom" ? s.aiCustom : s.aiModel).trim().replace(/^models\//, "");
   if (!s.aiKey.trim()) { askErr = "제미니 키가 없음. 설정(오른쪽 위 톱니바퀴)에서 넣기."; return render(); }
   if (!model) { askErr = "제미니 모델 이름이 비어 있음. 설정(오른쪽 위 톱니바퀴)에서 고르기."; return render(); }
+  if (steer && !opts.steer) dropSteer(false); // 멈춘 추론을 두고 새로 물으면 답 없이 남은 질문은 뗀다
+  const fw = FRAMEWORKS[s.thinkFw] ? s.thinkFw : null;
   // 최적화판: 붙이는 그림을 둘로 나눈다. first = 비서가 처음 보는 그림(1024px, 답에 memo를 받는다), again = 이미 메모가 있는데 눈으로 다시 봐야 하는 그림(512px).
   // 사용자가 고른 사진이 있으면 그것, 없으면 체크했을 때의 방금 뽑은 그림. 서랍 그림은 ‘눈으로 비교’를 체크했거나 비서가 look 블록으로 청한 것만.
   const fileImg = ui.attachFile?.blob || null;
@@ -1624,6 +1629,7 @@ async function ask(text, opts = {}) {
   while (d.chat.length > CHAT_MAX) d.chat.shift();
   store.persist();
   asking = new AbortController();
+  live = fw ? { rs: "", ans: "", base: opts.steer || "", fw } : null;
   scrollAi = true;
   render();
   try {
@@ -1649,26 +1655,43 @@ async function ask(text, opts = {}) {
       const body = m.role === "user" && typeof m.sx === "string" && !m.text.startsWith("[태그 검색 결과]") ? m.sx : m.role === "model" ? m.text : histText(m, last, true);
       const parts = last ? [...pics, { text: body }] : [{ text: body }];
       if (last && doc) parts.push({ text: `[붙인 파일: ${doc.name}${doc.cut ? ` (앞 ${DOC_MAX}자만)` : ""}]\n${doc.text}` });
+      if (last && opts.steer) parts.push({ text: steerText(opts.steer) }); // 사용자가 고친 추론
       return { role: m.role, parts };
     });
     // 다시 보여 주는 그림뿐이면 해상도 설정을 낮춰 토큰을 줄인다(MEDIUM은 한 장 약 530~560, LOW는 260~280. 2026-11-22 countTokens로 잼). 처음 보는 그림이 섞이면 기본(약 1,080~1,120)으로 둔다.
     const conf = { temperature: 0.8 };
     if (!first.length && again.length) conf.mediaResolution = again.length >= 3 ? "MEDIA_RESOLUTION_LOW" : "MEDIA_RESOLUTION_MEDIUM";
-    const sys = staticPersona();
-    const post = (generationConfig) => {
-      return fetch(`${GEMINI}${encodeURIComponent(model)}:generateContent`, {
+    // 사고 조종이 켜져 있으면 지시문 끝에 읽기 규칙과 사고 방식을 붙인다 (고정 글이라 캐시는 그대로 걸린다).
+    const sys = fw ? `${staticPersona()}\n\n${THINK_RULE}\n${FRAMEWORKS[fw].sys}` : staticPersona();
+    const post = (generationConfig, stream = false) => {
+      return fetch(`${GEMINI}${encodeURIComponent(model)}:${stream ? "streamGenerateContent?alt=sse" : "generateContent"}`, {
         method: "POST", signal: asking.signal,
         headers: { "Content-Type": "application/json", "x-goog-api-key": s.aiKey.trim() },
         // 태그 검색 결과를 돌려주는 질문에만 구글 검색을 켠다: 앱이 단부루에 못 닿아도 제미니가 단부루 위키를 직접 찾는다 (2026-11-27 확인: silver_hair → grey_hair·white_hair)
         body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig, safetySettings: SAFETY, ...(opts.searched ? { tools: [{ google_search: {} }] } : {}) }),
       });
     };
-    let res = await post(conf);
-    if (res.status === 400 && conf.mediaResolution) res = await post({ temperature: conf.temperature }); // 해상도 설정을 모르는 모델이면 그 칸만 빼고 한 번 더
-    if (!res.ok) throw new Error(await geminiFail(res));
-    const j = await res.json();
-    const c = j.candidates?.[0];
-    const raw = partsText(j);
+    let j, raw, rsOut = "";
+    if (fw) {
+      // 구조화 출력 {reasoning, answer}을 스트리밍으로 받으며 추론을 바로 띄운다 (think.js)
+      const gc = { ...conf, responseMimeType: "application/json", responseSchema: opts.steer ? SCHEMA_STEER : SCHEMA_FIRST };
+      let res = await post(gc, true);
+      if (res.status === 400 && gc.mediaResolution) { delete gc.mediaResolution; res = await post(gc, true); }
+      if (!res.ok) throw new Error(await geminiFail(res));
+      const got = await readSSE(res, (all) => { const f = partialFields(all); live.rs = f.reasoning ?? ""; live.ans = f.answer ?? ""; paintLive(); });
+      let f;
+      try { f = JSON.parse(got.text); } catch { f = partialFields(got.text); } // 끝이 잘려 와도 받은 데까지 쓴다
+      j = got.last || {};
+      raw = String(f.answer ?? "").trim();
+      const cont = String(f.reasoning ?? "").trim();
+      rsOut = opts.steer ? (cont ? `${opts.steer}\n${cont}` : opts.steer) : cont;
+    } else {
+      let res = await post(conf);
+      if (res.status === 400 && conf.mediaResolution) res = await post({ temperature: conf.temperature }); // 해상도 설정을 모르는 모델이면 그 칸만 빼고 한 번 더
+      if (!res.ok) throw new Error(await geminiFail(res));
+      j = await res.json();
+      raw = partsText(j);
+    }
     if (!raw) throw new Error(`빈 답이 옴 (${blockWhy(j) || "이유 모름"}${BLOCKED.test(blockWhy(j)) ? ": 구글 쪽 고정 차단이라 앱 설정으로는 안 꺼짐" : ""}). 말을 바꿔 다시 보내기.`);
     // 답에 딸려 온 메모를 그림 줄에 남긴다. 다음부터 그 그림은 메모로 간다.
     const { text: out, memos } = takeMemos(raw);
@@ -1682,7 +1705,7 @@ async function ask(text, opts = {}) {
       if (e) e.memo = memo;
       saved.push([code, memo]);
     }
-    d.chat.push({ role: "model", text: out || "(메모만 남김)", at: Date.now(), ...(saved.length ? { mm: saved } : {}), ...(j.usageMetadata ? { tok: [j.usageMetadata.promptTokenCount || 0, j.usageMetadata.candidatesTokenCount || 0, j.usageMetadata.cachedContentTokenCount || 0, j.usageMetadata.thoughtsTokenCount || 0] } : {}), brk: sizeParts(sys, contents, pics, conf) });
+    d.chat.push({ role: "model", text: out || "(메모만 남김)", at: Date.now(), ...(rsOut ? { rs: rsOut, fw, ...(opts.steer ? { ed: 1 } : {}) } : {}), ...(saved.length ? { mm: saved } : {}), ...(j.usageMetadata ? { tok: [j.usageMetadata.promptTokenCount || 0, j.usageMetadata.candidatesTokenCount || 0, j.usageMetadata.cachedContentTokenCount || 0, j.usageMetadata.thoughtsTokenCount || 0] } : {}), brk: sizeParts(sys, contents, pics, conf) });
     scrollAi = true; // 새 답의 첫머리로
     if (doc && ui.attachDoc === doc) ui.attachDoc = null; // 파일도 보낸 한 번만
     if (fileImg) clearAttach(); // 사진은 보낸 한 번만. 실패하면 남겨 두어 다시 보낼 수 있다
@@ -1693,6 +1716,14 @@ async function ask(text, opts = {}) {
     const qs = parseBlocks(out).filter((b) => b.t === "code" && b.lang === "search").flatMap((b) => b.v.split("\n").map((x) => x.replace(/^[-*\s]+/, "").trim()).filter(Boolean)).slice(0, 6);
     if (qs.length && !opts.searched) searchNext = qs;
   } catch (e) {
+    if (e.name === "AbortError" && pausing) {
+      // 멈춤: 질문은 대화에 두고, 받은 데까지의 추론을 고칠 칸에 넣는다
+      pausing = false;
+      const sofar = live ? (live.base && live.rs ? `${live.base}\n${live.rs}` : live.base || live.rs) : "";
+      steer = { text: sofar, q: text };
+      store.persist();
+      return;
+    }
     // 답이 없는 질문은 대화에서 빼고 입력칸에 되돌려 놓는다 (사용자 말을 잃지 않게)
     const i = d.chat.indexOf(mine);
     if (i >= 0) d.chat.splice(i, 1);
@@ -1704,7 +1735,7 @@ async function ask(text, opts = {}) {
     const tab = route()[0];
     if (e.name !== "AbortError" && !(tab === "ai" || (tab === "gen" && ui.open.ai))) toast(`비서가 답하지 못함: ${askErr} 질문은 입력칸에 되돌려 둠`);
   } finally {
-    asking = null;
+    asking = null; live = null; pausing = false;
     render();
     if (searchNext) {
       const qs = searchNext; searchNext = null;
@@ -2043,7 +2074,10 @@ function msgHtml(m, i, fold = false) {
   const rs = recent.reduce((a, x) => [a[0] + x.tok[0], a[1] + (x.tok[2] || 0)], [0, 0]);
   const sum = recent.length >= 2 ? `<br>최근 ${recent.length}번: 보낸 ${L(rs[0])} 중 캐시 ${L(rs[1])} (${pct(rs[1], rs[0])}%)` : "";
   const tok = Array.isArray(m.tok) && m.tok[0] ? `<p class="hint tok">이 질문에 든 토큰: 보낸 것 ${L(m.tok[0])} · ${cacheTxt(m.tok)} · 받은 것 ${L(m.tok[1])}${m.tok[3] ? ` · 생각 ${L(m.tok[3])}` : ""}${sum}</p>${brk}` : "";
-  return `<div class="msg ai">${all}${parts || esc(m.text)}${memoLine}${tok}</div>`;
+  // 사고 조종으로 받은 답은 추론을 접어 둔다. 마지막 답이면 추론을 고쳐 다시 답하게 할 수 있다 (2026-12-01).
+  const isLast = i === store.data.chat.length - 1;
+  const rsBox = typeof m.rs === "string" && m.rs ? `<details class="rs"><summary>추론 보기${m.fw && FRAMEWORKS[m.fw] ? ` · ${FRAMEWORKS[m.fw].이름}` : ""}${m.ed ? " · 고친 추론에서" : ""}</summary><div class="th-box">${esc(m.rs)}</div>${isLast && !asking && !steer ? `<button type="button" class="ghost sm" data-resteer="${i}">추론 고쳐서 다시 답하기</button>` : ""}</details>` : "";
+  return `<div class="msg ai">${rsBox}${all}${parts || esc(m.text)}${memoLine}${tok}</div>`;
 }
 
 // ── 화면 ────────────────────────────────────────────────────
@@ -2082,8 +2116,48 @@ function attachBar() {
 }
 function clearAttach() { if (ui.attachFile) { URL.revokeObjectURL(ui.attachFile.url); ui.attachFile = null; } }
 
+// ── 비서 사고 조종 (2026-12-01 사용자: 비서 사고를 조종) ──
+// 사고 방식 고르기. 끔이면 예전처럼 답만 받는다.
+const fwChips = () => {
+  const cur = FRAMEWORKS[store.data.settings.thinkFw] ? store.data.settings.thinkFw : "off";
+  return `<div class="tfw" role="group" aria-label="비서 사고 방식"><span class="pkl">사고</span>${[["off", "끔"], ...Object.entries(FRAMEWORKS).map(([k, f]) => [k, f.이름])].map(([k, n]) => `<button type="button" class="chip ${cur === k ? "on" : ""}" data-tfw="${k}" aria-pressed="${cur === k}" ${asking ? "disabled" : ""}>${n}</button>`).join("")}</div>`;
+};
+// 받는 중인 추론·답. 글은 paintLive가 조각마다 고친다 (화면 전체를 다시 그리지 않는다).
+const liveBox = () => `<div class="msg ai think-live" aria-busy="true"><p class="hint">추론 · ${esc(FRAMEWORKS[live.fw]?.이름 || "")}${live.base ? " · 고친 추론에서 이어 씀" : ""}</p><div class="th-box" data-live="rs">${live.base ? `<span class="th-base">${esc(live.base)}</span>\n` : ""}<span data-live-c>${esc(live.rs) || "…"}</span></div><p class="hint">답</p><div class="th-box th-ans" data-live="ans">${esc(live.ans) || "…"}</div><button type="button" class="big" data-tpause>⏸ 멈추고 추론 고치기</button></div>`;
+function paintLive() {
+  if (!live) return;
+  document.querySelectorAll("[data-live-c]").forEach((e) => { e.textContent = live.rs || "…"; });
+  document.querySelectorAll('[data-live="ans"]').forEach((e) => { e.textContent = live.ans || "…"; });
+}
+const waitHtml = (plain) => (live ? liveBox() : plain);
+// 멈춘 뒤(또는 받은 답의 추론을 고칠 때) 고치는 칸.
+const steerBox = () => (!asking && steer ? `<div class="msg ai steer"><p class="hint">${steer.redo ? "이 답을 낸 추론" : "멈춘 자리까지 받은 추론"}. 고치고 누르면 비서가 고친 추론을 맞는 것으로 두고 이어서 생각해 답을 다시 만듦.</p><textarea data-steer rows="9" aria-label="비서 추론 고치기">${esc(steer.text)}</textarea><div class="acts2"><button type="button" data-steergo>이 추론으로 답 다시 만들기</button><button type="button" class="ghost" data-steerno>그만두기</button></div></div>` : "");
+// 멈춘 추론을 버린다. 답 없이 남은 질문은 대화에서 떼고, keepQ면 입력칸에 되돌린다.
+function dropSteer(keepQ) {
+  if (!steer) return;
+  const d = store.data, last = d.chat.at(-1);
+  if (!steer.redo && last?.role === "user" && last.text === steer.q) { d.chat.pop(); if (keepQ) askDraft = steer.q; }
+  steer = null;
+  store.persist();
+}
+// 고친 추론으로 다시 묻는다. 끝의 질문(과 옛 답)을 떼고 같은 질문을 다시 보낸다. 못 받으면 되살린다.
+async function steerGo() {
+  if (asking || !steer) return;
+  const base = steer.text.trim();
+  if (!base) return toast("추론이 비어 있음. 한 줄이라도 적거나 ‘그만두기’");
+  const d = store.data, keep = steer, keepDraft = askDraft, t0 = Date.now();
+  const n = d.chat.at(-1)?.role === "model" ? 2 : 1;
+  if (d.chat.at(-n)?.role !== "user") { steer = null; return render(); }
+  const pair = d.chat.splice(-n, n);
+  steer = null;
+  await ask(keep.q, { steer: base });
+  const got = d.chat.at(-1);
+  if (steer) return; // 다시 만드는 중에 또 멈춤: 새 추론 칸이 떠 있다
+  if (!(got?.role === "model" && (got.at || 0) >= t0)) { d.chat.push(...pair); steer = { ...keep, text: base }; askDraft = keepDraft; store.persist(); render(); }
+}
+
 // 마지막 답이 마음에 안 들 때 같은 질문을 다시 보낸다. 붙였던 사진·파일은 다시 안 간다(보낸 뒤 비우므로).
-const reAskBtn = () => (!asking && store.data.chat.length >= 2 && store.data.chat.at(-1).role === "model" && store.data.chat.at(-2).role === "user"
+const reAskBtn = () => (!asking && !steer && store.data.chat.length >= 2 && store.data.chat.at(-1).role === "model" && store.data.chat.at(-2).role === "user"
   ? `<div class="acts2 reask"><button type="button" class="ghost sm" id="reAsk">↻ 같은 질문 다시 답하기</button></div>` : "");
 const quickChips = () => `<div class="chips">
       <button type="button" class="chip" data-quick="pose">자세 3안</button>
@@ -2100,9 +2174,10 @@ function aiInner() {
   const body = `
     ${s.aiKey.trim() ? "" : `<p class="notice">제미니 키가 아직 없음. <a href="#/set">설정(오른쪽 위 톱니바퀴)</a>에서 넣어야 대답함.</p>`}
     ${quickChips()}
-    ${shown.length ? `<div class="chat">${shown.map((i) => msgHtml(chat[i], i)).join("")}${asking ? `<div class="msg ai dim">생각 중…</div>` : ""}</div>` : (asking ? `<div class="msg ai dim">생각 중…</div>` : "")}
+    ${shown.length ? `<div class="chat">${shown.map((i) => msgHtml(chat[i], i)).join("")}${asking ? waitHtml(`<div class="msg ai dim">생각 중…</div>`) : ""}</div>` : (asking ? waitHtml(`<div class="msg ai dim">생각 중…</div>`) : "")}
     ${askErr ? `<p class="error" role="alert">${esc(askErr)}</p>` : ""}
     ${reAskBtn()}
+    ${fwChips()}
     <textarea id="ask" rows="3" placeholder="예: 팔짱 끼고 내려다보게, 표정은 더 차갑게" autocomplete="off">${esc(askDraft)}</textarea>
     ${attachBar()}
     ${asking ? `<button type="button" id="stopAsk" class="ghost">눌러서 취소</button>` : `<button type="button" id="send">AI에게 부탁</button>`}
@@ -2778,6 +2853,7 @@ function quickAsk() {
   return `<div class="qask">
       <input id="qask" type="text" enterkeyhint="send" autocomplete="off" placeholder="${s.aiKey.trim() ? "비서에게: 예) 앉게, 배경은 밤거리" : "⚙ 설정에서 제미니 키를 넣어 주세요"}" value="${esc(askDraft)}" aria-label="비서에게 부탁">
       ${asking ? `<button type="button" class="ghost" id="stopAsk">취소</button>` : `<button type="button" id="qsend">보내기</button>`}
+      ${s.aiKey.trim() ? fwChips() : ""}
     </div>`;
 }
 // 그림 바로 아래: 입력칸 → 비서 답(마지막 하나) → 보관·버림 같은 버튼 (2026-11-28 사용자: 채팅창을 그림 바로 아래, 그다음 프롬프트, 그다음 버튼).
@@ -2786,7 +2862,8 @@ function qReply() {
   // AI 도우미 칸이 열려 있어도 답은 여기(그림 바로 아래)에만 그린다 (2026-11-28 사용자: 비서가 다시 맨 아래로 내려감).
   if (!ui.qShow) return "";
   const { chat, settings: st } = store.data, last = chat.length - 1;
-  if (asking) return `<p class="hint qreply qwait">비서가 생각 중…</p>`;
+  if (asking) return live ? `<div class="chat qreply">${liveBox()}</div>` : `<p class="hint qreply qwait">비서가 생각 중…</p>`;
+  if (steer) return `<div class="chat qreply">${steerBox()}</div>`;
   if (askErr) return `<p class="error qreply" role="alert">${esc(askErr)}</p>`;
   return last >= 0 && chat[last].role === "model"
     ? `<div class="chat qreply${st.foldReply ? " qfold" : ""}">${msgHtml(chat[last], last, !!st.foldReply)}<div class="acts2 qbar"><button type="button" class="ghost mini" data-qfold="${st.foldReply ? 0 : 1}" aria-expanded="${!st.foldReply}">${st.foldReply ? "프롬프트 펼치기" : "프롬프트 접기"}</button><button type="button" class="ghost mini" id="qhide">답 닫기</button></div></div>` : "";
@@ -2990,7 +3067,6 @@ function histStrip() {
 }
 
 const SCREENS = {
-  think: () => thinkHTML(), // 사고 조종 탭 (think.js)
   gen() {
     const { settings: s, taste, draft } = store.data;
     const styleLen = tidy(taste.style).length;
@@ -3051,10 +3127,11 @@ const SCREENS = {
     return `
       ${s.aiKey.trim() ? "" : `<p class="notice">제미니 키가 아직 없음. <a href="#/set">설정(오른쪽 위 톱니바퀴)</a>에서 넣어야 대답함.</p>`}
       ${chat.length ? "" : `<p class="empty">그리고 싶은 장면을 말로 던지면<br>NovelAI 태그 프롬프트로 바꿔 줌.<br><small>예: 금발 정장 입은 중국식 미인, 로우앵글로 내려다보는 오만한 느낌</small><br><small>자세·그림체·설정 추천과 그림 고치기는 ‘뽑기’ 탭 AI 도우미에서도 됨.</small></p>`}
-      <div class="chat">${bubbles}${asking ? `<div class="msg ai dim">생각 중…</div>` : ""}</div>
+      <div class="chat">${bubbles}${asking ? waitHtml(`<div class="msg ai dim">생각 중…</div>`) : steerBox()}</div>
       ${askErr ? `<p class="error" role="alert">${esc(askErr)}</p>` : ""}
       ${reAskBtn()}
       ${quickChips()}
+      ${fwChips()}
       <textarea id="ask" rows="3" placeholder="장면, 인물, 분위기를 한국어로" autocomplete="off">${esc(askDraft)}</textarea>
       ${attachBar()}
       ${asking
@@ -3189,7 +3266,7 @@ const SCREENS = {
 };
 
 // ── 라우터 ──────────────────────────────────────────────────
-const TITLES = { think: "사고 조종", gen: "짤뽑기 최적화판", ai: "비서", keep: "보관함", vault: "받은 자료", set: "설정" };
+const TITLES = { gen: "짤뽑기 최적화판", ai: "비서", keep: "보관함", vault: "받은 자료", set: "설정" };
 const route = () => (location.hash.replace(/^#\/?/, "") || "gen").split("/");
 let thumbUrls = [];
 let renderSeq = 0, lastScreen = "", genStartY = 0, checkedKey = "";
@@ -3288,6 +3365,18 @@ function wireAsk() {
   on("qhide", "click", () => { ui.qShow = false; render(); });
   document.querySelectorAll("[data-qfold]").forEach((b) => b.addEventListener("click", () => { store.data.settings.foldReply = b.dataset.qfold === "1"; store.save(); }));
   on("stopAsk", "click", () => asking?.abort());
+  // 비서 사고 조종 (2026-12-01)
+  document.querySelectorAll("[data-tfw]").forEach((b) => b.addEventListener("click", () => { d.settings.thinkFw = b.dataset.tfw; store.save(); }));
+  document.querySelectorAll("[data-tpause]").forEach((b) => b.addEventListener("click", () => { if (!asking) return; pausing = true; asking.abort(); }));
+  document.querySelectorAll("[data-steer]").forEach((t) => t.addEventListener("input", () => { if (steer) steer.text = t.value; }));
+  document.querySelectorAll("[data-steergo]").forEach((b) => b.addEventListener("click", steerGo));
+  document.querySelectorAll("[data-steerno]").forEach((b) => b.addEventListener("click", () => { dropSteer(true); render(); }));
+  document.querySelectorAll("[data-resteer]").forEach((b) => b.addEventListener("click", () => {
+    const i = Number(b.dataset.resteer), m = d.chat[i], u = d.chat[i - 1];
+    if (asking || !m?.rs || u?.role !== "user" || i !== d.chat.length - 1) return;
+    steer = { text: m.rs, q: u.text, redo: true }; render();
+    document.querySelector("[data-steer]")?.focus();
+  }));
   document.querySelectorAll("[data-look]").forEach((b) => b.addEventListener("click", () => {
     if (asking) return toast("앞 질문의 답을 기다리는 중");
     ask("청한 그림을 붙임.", { look: b.dataset.look.split(",") });
@@ -3566,7 +3655,6 @@ function fillThumbs(seq) {
 
 function wire(name, arg, seq) {
   const d = store.data;
-  if (name === "think") { wireThink({ getKey: () => (store.data.settings.aiKey || "").trim(), getModel: () => aiModelId(store.data.settings), SAFETY, geminiFail, blockWhy, esc, toast, rerender: () => { if (route()[0] === "think") render(); } }); return; }
   on("originIn", "click", importOrigin);
   if (name === "gen") {
     document.querySelectorAll("details[data-sec]").forEach((el) => el.addEventListener("toggle", () => { ui.open[el.dataset.sec] = el.open; }));
