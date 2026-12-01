@@ -36,7 +36,10 @@ async function open(seed = {}, reply = "응") {
   const errs = [], asks = [], gens = [];
   p.on("pageerror", (e) => errs.push(e.message));
   p.on("console", (m) => { if (m.type() === "error" && !/status of 500/.test(m.text())) errs.push(m.text()); });
-  await p.route(/generativelanguage/, (r) => { const b = JSON.parse(r.request().postData()); asks.push(b); const t = typeof reply === "function" ? reply(asks.length, b) : reply; r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ candidates: [{ content: { parts: [{ text: t }] } }] }) }); });
+  // 2026-12-01: 비서 사고 조종이 기본으로 켜져 비서는 streamGenerateContent(SSE, JSON {reasoning, answer})로 묻는다. 그 주소면 같은 답을 SSE로 감싸 준다.
+  await p.route(/generativelanguage/, (r) => { const b = JSON.parse(r.request().postData()); asks.push(b); const t = typeof reply === "function" ? reply(asks.length, b) : reply;
+    if (/streamGenerateContent/.test(r.request().url())) return r.fulfill({ status: 200, contentType: "text/event-stream", body: `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ reasoning: "1단계: 시험", answer: t }) }] } }] })}\n\n` });
+    r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ candidates: [{ content: { parts: [{ text: t }] } }] }) }); });
   await p.route(/encode-vibe/, (r) => r.fulfill({ status: 200, contentType: "application/octet-stream", body: Buffer.from("VIBE") }));
   await p.route(/generate-image/, (r) => { gens.push(JSON.parse(r.request().postData())); r.fulfill({ status: 500, body: "test" }); });
   await p.route(/danbooru/, (r) => r.abort());
@@ -361,7 +364,8 @@ test("뽑기 화면 비서: 답은 그림 바로 아래에 마지막 답 하나�
   await p.locator('.tool[data-tool="ai"]').click(); await p.waitForTimeout(200);
   // AI 도우미 칸을 열어도 답은 그림 바로 아래 그대로, 아래 칸에는 메시지를 다시 그리지 않는다 (2026-11-28 사용자: 비서가 다시 맨 아래로 내려감)
   assert.equal(await p.locator('[data-toolbody="ai"] .msg').count(), 0);
-  assert.match(await p.locator(".qreply").innerText(), /새 답/);
+  // 2026-12-01: innerText → textContent. AI 도우미 칸(사고 방식 칩이 더해짐)을 열면 답 칸이 화면 위로 밀려나고, 화면 밖 content-visibility:auto 칸은 innerText가 비어 나온다(크로미움). 자리를 보는 시험이라 글이 있는지만 본다.
+  assert.match(await p.locator(".qreply").textContent(), /새 답/);
   assert.equal(await p.locator(".qreply").count(), 1); // AI 도우미를 열어도 답은 위에
   assert.deepEqual(errs, []); await p.close();
 });
@@ -409,7 +413,7 @@ test("비서 모델: 처음 값은 아르곤, 옛 처음 값(flash-latest)은 �
 });
 
 test("캐시 보기: 답 아래에 캐시 몇 토큰·몇 %인지, 안 걸렸으면 안 걸렸다고 보이고 최근 합계도 보인다", async () => {
-  const { p, errs, ask } = await open({ settings: { aiKey: "x" } });
+  const { p, errs, ask } = await open({ settings: { aiKey: "x", thinkFw: "off" } }); // 2026-12-01: 이 시험의 가짜 답은 SSE가 아니라서 사고 조종을 끈다 (사고 조종 기본값이 켜짐으로 바뀜)
   let n = 0;
   await p.route(/generativelanguage/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ candidates: [{ content: { parts: [{ text: `답${++n}` }] } }], usageMetadata: { promptTokenCount: 5000, candidatesTokenCount: 20, cachedContentTokenCount: n === 1 ? 0 : 4000 } }) }));
   await ask("하나");
@@ -435,42 +439,55 @@ test("비서 요청은 덧붙이기만: 지시문은 그대로, 다음 요청은
   assert.deepEqual(errs, []); await p.close();
 });
 
-// 2026-12-01 사고 조종 탭: 스트리밍(SSE) 조각을 이어 붙여 추론·답을 띄우고, 고친 추론을 다음 요청에 담는지 본다.
-// 조각은 JSON 중간(이스케이프·한글 한가운데)에서 끊는다. 진짜 제미니로 받기·일시정지·다시 만들기는 2026-12-01 이 세션에서 따로 돌려 봄.
-test("사고 조종: SSE 조각에서 추론·답을 꺼내고, 일시정지 뒤 고친 추론으로 답을 다시 만든다", async () => {
+// 2026-12-01 비서 사고 조종: 비서가 SSE 조각에서 추론·답을 꺼내 띄우고, 멈춘 뒤 고친 추론으로 같은 질문에 다시 답한다.
+// 조각은 JSON 중간(이스케이프·한글 한가운데)에서 끊는다. 진짜 제미니로는 2026-12-01 이 세션에서 따로 돌려 봄.
+test("비서 사고 조종: 추론을 받는 대로 보이고, 멈춰서 고친 추론으로 다시 답하고, 답의 추론을 고쳐 또 다시 답한다", async () => {
   const sse = (obj) => { const t = JSON.stringify(obj); const cuts = [0, 7, 19, 23, 40, t.length]; return cuts.slice(1).map((c, i) => `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: t.slice(cuts[i], c) }] } }] })}\r\n\r\n`).join(""); };
   const bodies = [];
-  const { p, errs } = await open({ settings: { aiKey: "x" } });
+  const { p, errs, data } = await open({ settings: { aiKey: "x" }, draft: { slots } });
   await p.unroute(/generativelanguage/);
   let hang = null;
   await p.route(/generativelanguage/, (r) => {
     const b = JSON.parse(r.request().postData()); bodies.push({ url: r.request().url(), b });
-    if (bodies.length === 2) { hang = r; return; } // 두 번째는 답을 안 줘서 받는 중에 멈춘다
-    const out = bodies.length === 1 ? { reasoning: '1단계: "비" 오는\n밤', answer: "lamppost" } : { reasoning: "이어 씀", answer: "가로등만" };
+    if (bodies.length === 1) { hang = r; return; } // 첫 번째는 답을 안 줘서 받는 중에 멈춘다
+    const out = bodies.length === 2 ? { reasoning: "이어 씀", answer: "```scene\n- pose: sitting\n```" } : { reasoning: "", answer: "다시 고친 답" };
     r.fulfill({ status: 200, contentType: "text/event-stream", body: sse(out) });
   });
-  await p.goto(`${base}#/think`); await p.waitForTimeout(500);
-  await p.fill("#thQ", "조명 태그"); await p.click('[data-thfw="safe"]'); await p.click("#thGo");
-  await p.waitForSelector("#thEdit");
-  assert.equal(await p.inputValue("#thEdit"), '1단계: "비" 오는\n밤');
-  assert.equal(await p.textContent("#thAns"), "lamppost");
+  await p.goto(`${base}#/ai`); await p.waitForTimeout(500);
+  await p.click('[data-tfw="safe"]');
+  await p.fill("#ask", "앉게 해 줘"); await p.click("#send");
+  await p.waitForSelector("[data-tpause]");
   const b1 = bodies[0];
   assert.match(b1.url, /:streamGenerateContent\?alt=sse/);
   assert.equal(b1.b.generationConfig.responseMimeType, "application/json");
   assert.deepEqual(b1.b.generationConfig.responseSchema.propertyOrdering, ["reasoning", "answer"]);
-  assert.match(b1.b.systemInstruction.parts[0].text, /보수적/);
+  assert.match(b1.b.systemInstruction.parts[0].text, /사고 방식: 보수적/);
   assert.ok(b1.b.safetySettings.every((x) => x.threshold === "OFF"));
-  // 다시 만들기를 누르고 받는 중에 일시정지 → 고친 추론이 칸에 남는다
-  await p.fill("#thEdit", "네온은 뺀다");
-  await p.click("#thRegen"); await p.waitForSelector("#thPause"); await p.click("#thPause");
-  await p.waitForSelector("#thEdit");
-  assert.equal(await p.inputValue("#thEdit"), "네온은 뺀다");
-  assert.match(await p.textContent(".th-h .hint"), /일시정지/);
-  assert.match(bodies[1].b.contents[0].parts[0].text, /네온은 뺀다/);
+  // 멈춤 → 질문은 대화에 남고, 추론 고칠 칸이 뜬다
+  await p.click("[data-tpause]"); await p.waitForSelector("[data-steer]");
   hang?.abort().catch(() => {});
-  await p.click("#thRegen"); await p.waitForFunction(() => document.getElementById("thAns")?.textContent === "가로등만");
-  assert.equal(await p.inputValue("#thEdit"), "네온은 뺀다\n이어 씀");
-  await p.reload(); await p.waitForTimeout(400);
-  assert.equal(await p.textContent("#thAns"), "가로등만"); // 이 기기에 남는다
+  assert.equal((await data()).chat.at(-1).text, "앉게 해 줘");
+  await p.fill("[data-steer]", "사실: 사용자는 앉은 자세를 원한다");
+  await p.click("[data-steergo]");
+  await p.waitForSelector("details.rs");
+  const b2 = bodies[1];
+  assert.match(b2.b.contents.at(-1).parts.at(-1).text, /사실: 사용자는 앉은 자세를 원한다/);
+  assert.deepEqual(b2.b.generationConfig.responseSchema.required, ["reasoning", "answer"]);
+  let chat = (await data()).chat;
+  assert.equal(chat.filter((m) => m.text === "앉게 해 줘").length, 1, "질문이 두 번 쌓이면 안 됨");
+  assert.equal(chat.at(-1).text, "```scene\n- pose: sitting\n```");
+  assert.equal(chat.at(-1).rs, "사실: 사용자는 앉은 자세를 원한다\n이어 씀");
+  assert.equal(chat.at(-1).ed, 1);
+  assert.ok(await p.locator('.msg.ai [data-kind="scene"]').count(), "답 블록의 넣기 버튼이 살아 있어야 함");
+  // 받은 답의 추론을 고쳐 다시 답하기
+  await p.click("details.rs summary"); await p.click("[data-resteer]");
+  await p.fill("[data-steer]", "사실: 서 있는 게 낫다"); await p.click("[data-steergo]");
+  await p.waitForFunction(() => document.body.innerText.includes("다시 고친 답"));
+  chat = (await data()).chat;
+  assert.equal(chat.length, 2); assert.equal(chat[1].text, "다시 고친 답"); assert.equal(chat[1].rs, "사실: 서 있는 게 낫다");
+  assert.match(bodies[2].b.contents.at(-1).parts.at(-1).text, /서 있는 게 낫다/);
+  // 끔이면 예전처럼 generateContent
+  await p.click('[data-tfw="off"]');
+  assert.equal((await data()).settings.thinkFw, "off");
   assert.deepEqual(errs, []); await p.close();
 });
