@@ -535,3 +535,26 @@ test("비서 사고 조종: 요구 체크표의 빠진 요구를 눌러 다시 �
   assert.match(sent, /고정: 요구: 앉기/); assert.doesNotMatch(sent, /요구: 빨간 우산/);
   assert.deepEqual(errs, []); await p.close();
 });
+
+// 2026-12-01 사용자: 비서가 장면에 방해되는 다른 태그가 있으면 빼게.
+test("방해 태그 빼기: drop 블록은 장면 칸·이번 빼는 것에서 지우고, 그림체 같은 고정 칸은 글을 두고 이번 그림에서만 뺀다", async () => {
+  const { p, errs, data, ask, gens } = await open({ settings: { aiKey: "x", token: "t", thinkFw: "off", bgOn: true }, taste: { style: "{painterly}, dappled sunlight, soft lighting", seeded: true }, draft: { slots: { ...slots, bg: "office, sunlight" }, neg: "umbrella, lowres" } },
+    "```scene\nnew\n- bg: night, rain, alley\n```\n```drop\ndappled sunlight, sunlight, umbrella\n```");
+  await ask("비 오는 밤 골목");
+  await p.click(".qreply [data-blkall]"); await p.waitForTimeout(300);
+  const d1 = await data();
+  assert.equal(d1.taste.style, "{painterly}, dappled sunlight, soft lighting", "그림체 칸의 글은 그대로");
+  assert.equal(d1.draft.drop, "dappled sunlight");
+  assert.doesNotMatch(d1.draft.neg, /umbrella/);
+  assert.match(d1.draft.slots.bg, /night/);
+  await p.goto(`${base}#/gen`); await p.waitForTimeout(300);
+  const full = await p.evaluate(() => document.getElementById("sprevtxt")?.textContent || "");
+  assert.doesNotMatch(full, /dappled sunlight/); assert.match(full, /painterly/); assert.match(full, /night/);
+  assert.match(await p.locator(".dropline").innerText(), /dappled sunlight/);
+  await p.click("#go"); await p.waitForTimeout(800);
+  assert.equal(gens.length, 1); assert.doesNotMatch(gens[0].input, /dappled sunlight/); assert.match(gens[0].input, /painterly/);
+  await p.click("#undrop"); await p.waitForTimeout(200);
+  assert.equal((await data()).draft.drop, "");
+  assert.match(await p.evaluate(() => document.getElementById("sprevtxt")?.textContent || ""), /dappled sunlight/);
+  assert.deepEqual(errs, []); await p.close();
+});
