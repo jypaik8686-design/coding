@@ -78,7 +78,7 @@ const SHAPE = () => ({
     thinkFw: "steps", // 비서 사고 방식 (think.js FRAMEWORKS 키, 또는 "off"). 2026-12-01 사용자: 비서 사고를 조종. 켜면 추론을 받는 대로 보이고 멈춰서 고칠 수 있다
   },
   taste: { style: DEFAULT_STYLE, negative: DEFAULT_NEG, seeded: true, negSplit: true },
-  draft: { scene: sceneOf(DEFAULT_SLOTS), slots: { ...DEFAULT_SLOTS }, neg: "", seedLock: false, seed: null, seeded: true, chars: [], i2i: { on: false, strength: 0.7, noise: 0 } },
+  draft: { scene: sceneOf(DEFAULT_SLOTS), slots: { ...DEFAULT_SLOTS }, neg: "", drop: "", seedLock: false, seed: null, seeded: true, chars: [], i2i: { on: false, strength: 0.7, noise: 0 } },
   log: [],
   chat: [],
   presets: [],
@@ -390,8 +390,14 @@ function syncScene() { store.data.draft.scene = sceneOf(store.data.draft.slots);
 // NovelAI로 보낼 글: 1 인원수 → 2 화풍·작가 → 3 특징 → 4 의상 → 5 포즈 → 6 배경 → 그 밖에 → 7 품질. 같은 태그는 먼저 나온 것만.
 // 배경: 처음엔 안 그린다(2026-11-27 사용자). ‘배경 깔기’(settings.bgOn)를 켜야 6순위 칸이 간다. 끄면 칸 글은 남겨 두고 BG_OFF를 대신 보낸다.
 const BG_OFF = "simple background, white background";
-function composePrompt(sl, style, s) {
-  return joinTags([sl.count, style, sl.traits, sl.outfit, sl.pose, s.bgOn ? sl.bg : BG_OFF, sl.rest, s.quality ? qText(s) : ""]);
+// drop: 이번 그림에서만 뺄 태그 (2026-12-01 사용자: 비서가 장면에 방해되는 태그를 빼게). 그림체·품질 같은 고정 칸의 글은 그대로 두고 보낼 때만 거른다.
+function composePrompt(sl, style, s, drop = store.data.draft.drop) {
+  return dropTags(joinTags([sl.count, style, sl.traits, sl.outfit, sl.pose, s.bgOn ? sl.bg : BG_OFF, sl.rest, s.quality ? qText(s) : ""]), drop);
+}
+function dropTags(text, drop) {
+  const no = new Set(tg(drop || "").split(", ").filter(Boolean).map((t) => t.toLowerCase().replace(/[{}\[\]]/g, "").replace(/^-?\d+(\.\d+)?::/, "").replace(/::$/, "").trim()));
+  if (!no.size) return text;
+  return tg(text).split(", ").filter((t) => t && !no.has(t.toLowerCase().replace(/[{}\[\]]/g, "").replace(/^-?\d+(\.\d+)?::/, "").replace(/::$/, "").trim())).join(", ");
 }
 
 // ── 참고 그림 (V4.5 바이브 트랜스퍼) ─────────────────────────
@@ -948,8 +954,9 @@ async function generate() {
   if (used.length) { rec.refs = used.map((r, i) => ({ s: strs ? strs[i] : r.strength, i: r.info, id: r.id, n: r.name, ...(strs ? { base: 1 } : {}) })); rec.mode = plan; } // id: 다시 뽑기 때 서랍에서 같은 그림을 찾아 켠다
   if (chars.length) rec.chars = chars;
   if (tidy(d.draft.neg)) rec.nd = tidy(d.draft.neg);
+  if (tg(d.draft.drop || "")) rec.dp = tg(d.draft.drop); // 이번 그림에서 뺀 태그 (다시 뽑을 때 같게)
   if (useI2i) rec.i2i = { strength: clamp(d.draft.i2i.strength, 0, 1, 0.7), noise: clamp(d.draft.i2i.noise, 0, 1, 0) };
-  const prompt = composePrompt(rec.slots, rec.style, s);
+  const prompt = composePrompt(rec.slots, rec.style, s, rec.dp || "");
 
   busy = new AbortController();
   phase = "";
@@ -1472,6 +1479,7 @@ function stateText(sent = new Set(), libFull = true) { // sent: 이번 메시지
   const lines = [
     `모델 ${modelId(s)}: 참고 그림 ${plan ? (plan === "vibe" ? "바이브" : "정밀 참조") : "안 됨"}, 인물별 프롬프트 ${supportsChars(s) ? "됨" : "안 됨"}`,
     `[고정] 품질 태그 ${s.quality ? "붙음" : "꺼짐"} / 그림체: ${v(taste.style)} / count: ${v(sl.count)} / traits: ${v(sl.traits)} / 기본 Undesired ${negN}개`,
+    tg(draft.drop || "") ? `[이번 그림에서 뺀 태그 — drop 블록으로 뺌] ${tg(draft.drop)}` : "",
     `[장면] outfit: ${v(sl.outfit)} / pose: ${v(sl.pose)} / bg: ${v(sl.bg)}${s.bgOn ? "" : " (배경 깔기 꺼짐: 배경 대신 simple background가 감. 배경을 바꾸라고 하면 bg 줄을 쓰고 사용자에게 ‘배경 깔기’를 켜라고 한 줄)"}${tg(sl.rest) ? ` / 그 밖에: ${tg(sl.rest)}` : ""} / 이번 빼는 것: ${v(draft.neg)}`,
     chars ? `인물별 프롬프트:\n${chars}` : "",
     `설정: ${s.sampler}, ${s.steps}스텝, 강도 ${s.scale}, cfg_rescale ${s.cfgRescale}, ${s.noise}${s.variety ? ", Variety+" : ""}, ${w}x${h}, 시드 ${draft.seedLock && Number.isInteger(draft.seed) ? `${draft.seed} 고정` : "무작위"}`,
@@ -1751,7 +1759,7 @@ let searchNext = null;
 
 // ── 비서 답의 코드 블록을 칸에 넣기 ──────────────────────────
 // 블록 종류: scene(이번 그림) / style(취향 그림체) / negative(빼는 것) / char(인물 한 명) / params(생성 설정 JSON)
-const BLOCK_LABEL = { person: "인물 바꾸기", scene: "장면 줄 바꾸기", style: "그림체 바꾸기", negative: "이번 빼는 것에 넣기", char: "인물 칸에 더하기", params: "설정 적용", refs: "참고 그림 이대로 켜기" };
+const BLOCK_LABEL = { person: "인물 바꾸기", scene: "장면 줄 바꾸기", drop: "방해 태그 빼기", style: "그림체 바꾸기", negative: "이번 빼는 것에 넣기", char: "인물 칸에 더하기", params: "설정 적용", refs: "참고 그림 이대로 켜기" };
 // 최적화판: scene 블록에 캐릭터 줄(count·traits)이 들어 있으면 고정 칸도 바뀐다. 버튼에 그렇게 적어서 누르기 전에 보이게 한다.
 const blockLabel = (b) => (b.lang === "scene" && /^\s*(new|새\s*그림)\s*$/im.test(b.v) ? "새 장면으로 바꾸기" : b.lang === "scene" && sceneKeys(b.v).some((k) => k === "count" || k === "traits") ? "장면·캐릭터 바꾸기" : BLOCK_LABEL[b.lang]);
 // 블록 글을 보여 주거나 복사할 때: 태그 줄 끝에 쉼표를 붙인다.
@@ -1818,11 +1826,11 @@ function applyChar(text) {
 const SETTING_KEYS = ["sampler", "steps", "scale", "cfgRescale", "noise", "variety", "size", "customW", "customH", "quality", "bgOn", "model"];
 function snapBlocks() {
   const d = store.data;
-  return JSON.stringify({ slots: d.draft.slots, lock: d.draft.seedLock, chars: d.draft.chars, style: d.taste.style, neg: d.taste.negative, nd: d.draft.neg, seed: d.draft.seed, refs: refs.map((r) => [r.id, r.on, r.strength, r.info]), rm: d.settings.refMode, set: Object.fromEntries(SETTING_KEYS.map((k) => [k, d.settings[k]])) });
+  return JSON.stringify({ slots: d.draft.slots, lock: d.draft.seedLock, chars: d.draft.chars, style: d.taste.style, neg: d.taste.negative, nd: d.draft.neg, dp: d.draft.drop || "", seed: d.draft.seed, refs: refs.map((r) => [r.id, r.on, r.strength, r.info]), rm: d.settings.refMode, set: Object.fromEntries(SETTING_KEYS.map((k) => [k, d.settings[k]])) });
 }
 function restoreBlocks(json) {
   const d = store.data, o = JSON.parse(json);
-  d.draft.slots = o.slots; syncScene(); d.draft.seedLock = o.lock; d.draft.chars = o.chars; d.taste.style = o.style; d.taste.negative = o.neg; d.draft.neg = o.nd ?? "";
+  d.draft.slots = o.slots; syncScene(); d.draft.seedLock = o.lock; d.draft.chars = o.chars; d.taste.style = o.style; d.taste.negative = o.neg; d.draft.neg = o.nd ?? ""; d.draft.drop = o.dp ?? "";
   Object.assign(d.settings, o.set);
   if ("seed" in o) d.draft.seed = o.seed;
   if (o.rm) d.settings.refMode = o.rm;
@@ -1931,6 +1939,7 @@ function applyBlock(kind, v, from = "") {
     if (isNew) {
       v = String(v).replace(/^\s*(new|새\s*그림)\s*$/gim, "").trim();
       for (const k of ["outfit", "pose", "bg", "rest"]) d.draft.slots[k] = "";
+      d.draft.drop = ""; // 새 장면이면 이번 그림에서 뺀 고정 태그도 되살린다 (2026-12-01)
       // 이번 빼는 것은 남긴다 (2026-11-28 사용자: 조금만 바꾸면 이번 빼는 것이 유지가 안 됨). 새 장면과 부딪치는 태그만 아래 negFree()가 뺀다.
     }
     const keys = sceneKeys(v);
@@ -1950,6 +1959,20 @@ function applyBlock(kind, v, from = "") {
     syncScene(); d.draft.seedLock = false; negFree();
     const goneN = isNew ? dropOld() : 0;
     return `${isNew ? "새 장면: 장면 칸을 비우고 " : ""}${keys.map((k) => SLOT_NAMES[k] || k).join("·")} 칸을 바꿈${keys.some((k) => k === "count" || k === "traits") ? " (캐릭터도 바뀜)" : ""}${goneN ? ` · 옛 인물 ${goneN}명 뺌` : ""}`;
+  }
+  if (kind === "drop") {
+    // 장면에 방해되는 태그 빼기 (2026-12-01). 장면 칸·인물별 칸·이번 빼는 것에서는 지우고, 고정 칸(그림체·품질·캐릭터·기본 Undesired)은 글을 두고 이번 그림에서만 뺀다.
+    const want = tg(v).split(", ").filter(Boolean);
+    if (!want.length) return null;
+    const where = new Set();
+    for (const k of ["outfit", "pose", "bg", "rest"]) { const nv = tagsMinus(d.draft.slots[k], want.join(", ")); if (tg(nv) !== tg(d.draft.slots[k])) { d.draft.slots[k] = nv; where.add(SLOT_NAMES[k] || k); } }
+    for (const c of d.draft.chars) { const nv = tagsMinus(c.text || "", want.join(", ")); if (tg(nv) !== tg(c.text || "")) { c.text = nv; where.add("인물별 칸"); } }
+    { const nv = tagsMinus(d.draft.neg, want.join(", ")); if (tg(nv) !== tg(d.draft.neg)) { d.draft.neg = nv; where.add("이번 빼는 것"); } }
+    const fixedNow = joinTags([d.taste.style, qText(d.settings), d.draft.slots.count, d.draft.slots.traits, d.taste.negative]);
+    const inFixed = want.filter((t) => !tagsMinus(t, fixedNow));
+    if (inFixed.length) { d.draft.drop = mergeTags(d.draft.drop || "", inFixed.join(", "), false); where.add("고정 칸(이번 그림만)"); }
+    syncScene();
+    return where.size ? `방해 태그 ${want.length}개 뺌: ${[...where].join("·")}` : "뺄 태그가 지금 프롬프트에 없음";
   }
   if (kind === "style") {
     if (!confirm(`화풍·작가를 바꿈. 앞으로 모든 그림에 붙음.\n\n지금 값: ${tidy(d.taste.style).slice(0, 140) || "(비어 있음)"}`)) return null;
@@ -2470,7 +2493,7 @@ function personNegs(d = store.data) {
   const pos = new Set(tg(sceneOf(d.draft.slots)).split(", ").map(ckey));
   return tg(joinTags(out)).split(", ").filter((t) => t && !pos.has(ckey(t))).join(", ");
 }
-function negOut(d = store.data) { return joinTags([d.taste.negative, d.draft.neg, personNegs(d)]); }
+function negOut(d = store.data) { return dropTags(joinTags([d.taste.negative, d.draft.neg, personNegs(d)]), d.draft.drop); }
 function personParts(p) {
   if (typeof p.outfit === "string") return { fixed: tagsMinus(tidy(p.text || ""), p.outfit), outfit: tidy(p.outfit) };
   const o = splitPerson(p.text || ""); return { fixed: o.fixed, outfit: o.outfit };
@@ -2788,6 +2811,7 @@ function slotsPanel() {
   // 최적화판: 고정(품질·그림체·캐릭터·기본 Undesired)은 접어 두고, 장면 줄(의상·자세·장소)만 펼쳐 둔다. NovelAI로 가는 순서(1→7순위)는 그대로다.
   const fixedHint = [sl.count, sl.traits, d.taste.style].map(tg).filter(Boolean).join(", ");
   return `
+    ${tg(d.draft.drop || "") ? `<p class="hint dropline">이번 그림에서 뺀 고정 태그: <b>${esc(tg(d.draft.drop))}</b> <button type="button" class="ghost mini" id="undrop">되살리기</button></p>` : ""}
     ${sec("fixed", "고정", `기본·캐릭터·Undesired · ${fixedHint || "비어 있음"}`, `
     <p class="hint">모든 그림에 그대로 붙는 칸. 비서는 바꾸라고 말한 때만 손댐.</p>
     <div class="slot">${head("quality", "7순위", "기본: 품질 태그", `<label class="line mini"><input type="checkbox" id="qualityOn" ${s.quality ? "checked" : ""}> 붙이기</label>`)}
@@ -3477,7 +3501,7 @@ function wireAsk() {
     if (el.dataset.kind === "scene" && route()[0] === "ai") location.hash = "#/gen"; else render();
   }));
   // 한 답의 블록을 한 번에 넣는다. 이번 그림 → 인물 → 빼는 것 → 설정 → 화풍·작가(확인창) 순서. 되돌리기 한 번에 전부 돌아간다.
-  const ORDER = ["person", "scene", "char", "refs", "negative", "params", "style"]; // 인물을 먼저 넣고, 같은 답의 scene(의상 등)이 그 위에 덮는다
+  const ORDER = ["person", "scene", "char", "refs", "negative", "drop", "params", "style"]; // 인물을 먼저 넣고, 같은 답의 scene(의상 등)이 그 위에 덮는다
   document.querySelectorAll("[data-blkall]").forEach((el) => el.addEventListener("click", () => {
     const i = +el.dataset.blkall, m = d.chat[i]; if (!m) return;
     const again = el.dataset.again === "1", done = Array.isArray(m.done) ? m.done : [];
@@ -3695,6 +3719,7 @@ function wire(name, arg, seq) {
   const d = store.data;
   on("originIn", "click", importOrigin);
   if (name === "gen") {
+    on("undrop", "click", () => { const was = d.draft.drop; d.draft.drop = ""; store.save(); toast("뺀 고정 태그를 되살림", () => { d.draft.drop = was; store.save(); }); });
     document.querySelectorAll("details[data-sec]").forEach((el) => el.addEventListener("toggle", () => { ui.open[el.dataset.sec] = el.open; }));
     wireAsk();
     wireSlots();
