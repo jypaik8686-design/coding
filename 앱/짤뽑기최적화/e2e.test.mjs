@@ -434,3 +434,43 @@ test("비서 요청은 덧붙이기만: 지시문은 그대로, 다음 요청은
   assert.match(b.contents.at(-1).parts.at(-1).text, /\[앱 상태 — 이 말을 보낼 때\][^]*## 지금 상태[^]*pose: sitting[^]*\[사용자\]\n둘/);
   assert.deepEqual(errs, []); await p.close();
 });
+
+// 2026-12-01 사고 조종 탭: 스트리밍(SSE) 조각을 이어 붙여 추론·답을 띄우고, 고친 추론을 다음 요청에 담는지 본다.
+// 조각은 JSON 중간(이스케이프·한글 한가운데)에서 끊는다. 진짜 제미니로 받기·일시정지·다시 만들기는 2026-12-01 이 세션에서 따로 돌려 봄.
+test("사고 조종: SSE 조각에서 추론·답을 꺼내고, 일시정지 뒤 고친 추론으로 답을 다시 만든다", async () => {
+  const sse = (obj) => { const t = JSON.stringify(obj); const cuts = [0, 7, 19, 23, 40, t.length]; return cuts.slice(1).map((c, i) => `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: t.slice(cuts[i], c) }] } }] })}\r\n\r\n`).join(""); };
+  const bodies = [];
+  const { p, errs } = await open({ settings: { aiKey: "x" } });
+  await p.unroute(/generativelanguage/);
+  let hang = null;
+  await p.route(/generativelanguage/, (r) => {
+    const b = JSON.parse(r.request().postData()); bodies.push({ url: r.request().url(), b });
+    if (bodies.length === 2) { hang = r; return; } // 두 번째는 답을 안 줘서 받는 중에 멈춘다
+    const out = bodies.length === 1 ? { reasoning: '1단계: "비" 오는\n밤', answer: "lamppost" } : { reasoning: "이어 씀", answer: "가로등만" };
+    r.fulfill({ status: 200, contentType: "text/event-stream", body: sse(out) });
+  });
+  await p.goto(`${base}#/think`); await p.waitForTimeout(500);
+  await p.fill("#thQ", "조명 태그"); await p.click('[data-thfw="safe"]'); await p.click("#thGo");
+  await p.waitForSelector("#thEdit");
+  assert.equal(await p.inputValue("#thEdit"), '1단계: "비" 오는\n밤');
+  assert.equal(await p.textContent("#thAns"), "lamppost");
+  const b1 = bodies[0];
+  assert.match(b1.url, /:streamGenerateContent\?alt=sse/);
+  assert.equal(b1.b.generationConfig.responseMimeType, "application/json");
+  assert.deepEqual(b1.b.generationConfig.responseSchema.propertyOrdering, ["reasoning", "answer"]);
+  assert.match(b1.b.systemInstruction.parts[0].text, /보수적/);
+  assert.ok(b1.b.safetySettings.every((x) => x.threshold === "OFF"));
+  // 다시 만들기를 누르고 받는 중에 일시정지 → 고친 추론이 칸에 남는다
+  await p.fill("#thEdit", "네온은 뺀다");
+  await p.click("#thRegen"); await p.waitForSelector("#thPause"); await p.click("#thPause");
+  await p.waitForSelector("#thEdit");
+  assert.equal(await p.inputValue("#thEdit"), "네온은 뺀다");
+  assert.match(await p.textContent(".th-h .hint"), /일시정지/);
+  assert.match(bodies[1].b.contents[0].parts[0].text, /네온은 뺀다/);
+  hang?.abort().catch(() => {});
+  await p.click("#thRegen"); await p.waitForFunction(() => document.getElementById("thAns")?.textContent === "가로등만");
+  assert.equal(await p.inputValue("#thEdit"), "네온은 뺀다\n이어 씀");
+  await p.reload(); await p.waitForTimeout(400);
+  assert.equal(await p.textContent("#thAns"), "가로등만"); // 이 기기에 남는다
+  assert.deepEqual(errs, []); await p.close();
+});

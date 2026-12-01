@@ -4,6 +4,7 @@
 // 화면 넷: 뽑기 / 비서 / 보관함 / 취향. 글자 데이터는 localStorage, 그림(보관한 것, 참고 그림)은 IndexedDB.
 
 import { PERSONA_PARTS, partState, buildPersona, MODEL_CHOICES } from "./assistant.js";
+import { thinkHTML, wireThink } from "./think.js"; // 사고 조종 탭 (2026-12-01)
 import { PRESETS } from "./presets.js";
 // 받은 파일을 블록으로 펼치는 것은 해체기와 같은 코드를 쓴다(같은 주소 아래 있어서 바로 불러옴). 해체기 폴더를 옮기면 이 줄도 고친다.
 import { parseFile, vaultItems } from "../해체기/risu.js";
@@ -2989,6 +2990,7 @@ function histStrip() {
 }
 
 const SCREENS = {
+  think: () => thinkHTML(), // 사고 조종 탭 (think.js)
   gen() {
     const { settings: s, taste, draft } = store.data;
     const styleLen = tidy(taste.style).length;
@@ -3187,7 +3189,7 @@ const SCREENS = {
 };
 
 // ── 라우터 ──────────────────────────────────────────────────
-const TITLES = { gen: "짤뽑기 최적화판", ai: "비서", keep: "보관함", vault: "받은 자료", set: "설정" };
+const TITLES = { think: "사고 조종", gen: "짤뽑기 최적화판", ai: "비서", keep: "보관함", vault: "받은 자료", set: "설정" };
 const route = () => (location.hash.replace(/^#\/?/, "") || "gen").split("/");
 let thumbUrls = [];
 let renderSeq = 0, lastScreen = "", genStartY = 0, checkedKey = "";
@@ -3564,6 +3566,7 @@ function fillThumbs(seq) {
 
 function wire(name, arg, seq) {
   const d = store.data;
+  if (name === "think") { wireThink({ getKey: () => (store.data.settings.aiKey || "").trim(), getModel: () => aiModelId(store.data.settings), SAFETY, geminiFail, blockWhy, esc, toast, rerender: () => { if (route()[0] === "think") render(); } }); return; }
   on("originIn", "click", importOrigin);
   if (name === "gen") {
     document.querySelectorAll("details[data-sec]").forEach((el) => el.addEventListener("toggle", () => { ui.open[el.dataset.sec] = el.open; }));
