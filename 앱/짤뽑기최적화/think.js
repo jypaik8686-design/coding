@@ -40,12 +40,26 @@ export const THINK_RULE = lines(
   "[reasoning 칸을 읽기 쉽게]",
   "- 아래 사고 방식의 이름표를 줄 앞에 붙이고, 한 줄에 한 가지만 쓴다. 한 줄은 두 문장을 넘지 않는다.",
   "- 덩어리가 바뀌면 빈 줄을 하나 넣는다. 마크다운 기호(**, #)는 쓰지 않는다.",
-  "- 태그 후보는 영어 원문 그대로 적는다.");
+  "- 태그 후보는 영어 원문 그대로 적는다.",
+  "- reasoning 맨 앞에는 사용자 말에서 뽑은 요구를 '요구: '로 한 줄에 하나씩 쓴다(장면·자세·옷·표정·색·빼 달라는 것 등). 그다음 사고 방식대로 생각한다.",
+  "",
+  "[checks 칸 — 요구사항 체크]",
+  "- answer를 다 쓴 뒤, reasoning의 '요구:' 줄마다 answer의 블록(또는 답)에 실제로 담겼는지 스스로 본다.",
+  "- 요구 하나에 항목 하나: req는 요구를 짧게, ok는 담겼으면 true, where는 담긴 태그나 줄(안 담겼으면 왜 못 담았는지).",
+  "- 일부러 안 담은 것(충돌, 불가능)도 ok false로 쓰고 where에 까닭을 쓴다.");
 
-export const SCHEMA_FIRST = { type: "OBJECT", properties: { reasoning: { type: "STRING" }, answer: { type: "STRING" } }, required: ["reasoning", "answer"], propertyOrdering: ["reasoning", "answer"] };
+// checks: 요구사항 체크표 (2026-12-01). 답 뒤에 오므로 스트리밍 중 추론·답 표시는 그대로다 (partialFields는 문자열 칸만 꺼낸다).
+const CHECKS = { type: "ARRAY", items: { type: "OBJECT", properties: { req: { type: "STRING" }, ok: { type: "BOOLEAN" }, where: { type: "STRING" } }, required: ["req", "ok"], propertyOrdering: ["req", "ok", "where"] } };
+export const SCHEMA_FIRST = { type: "OBJECT", properties: { reasoning: { type: "STRING" }, answer: { type: "STRING" }, checks: CHECKS }, required: ["reasoning", "answer", "checks"], propertyOrdering: ["reasoning", "answer", "checks"] };
 export const SCHEMA_STEER = { type: "OBJECT", properties: {
   reasoning: { type: "STRING", description: "사용자가 고친 추론 바로 다음에 이어 쓸 추론. 더할 것이 없으면 빈 글." },
-  answer: { type: "STRING" } }, required: ["reasoning", "answer"], propertyOrdering: ["reasoning", "answer"] };
+  answer: { type: "STRING" }, checks: CHECKS }, required: ["reasoning", "answer", "checks"], propertyOrdering: ["reasoning", "answer", "checks"] };
+
+// 받은 checks를 [[요구, 담김, 어디]] 꼴로 다듬는다. 모양이 이상한 항목은 버린다.
+export const normChecks = (c) => (Array.isArray(c) ? c : []).filter((x) => x && typeof x.req === "string" && x.req.trim()).slice(0, 12).map((x) => [x.req.trim().slice(0, 120), x.ok === true, String(x.where ?? "").trim().slice(0, 160)]);
+
+// 줄 누르기(2026-12-01): '고정: '으로 시작하는 줄은 비서가 글자 그대로 지킨다.
+export const LOCK = "고정: ";
 
 // 고친 추론을 마지막 사용자 말 뒤에 붙이는 글.
 export const steerText = (base) => lines(
@@ -53,6 +67,7 @@ export const steerText = (base) => lines(
   "[할 일]",
   "- 위 추론을 맞는 것으로 받아들이고, 그 끝에서 이어서 생각한다.",
   "- 위 추론과 어긋나는 결론을 내지 않는다.",
+  "- '고정: '으로 시작하는 줄은 사용자가 못 박은 것이다. 답과 checks에서 반드시 지키고, 지킬 수 없으면 checks에 ok false와 까닭을 쓴다.",
   "- reasoning 칸에는 위 글을 되풀이하지 말고 이어 쓸 줄만 쓴다. 더할 것이 없으면 빈 글로 둔다.");
 
 // 아직 닫히지 않은 JSON 객체에서 문자열 칸을 앞에서부터 꺼낸다. 끝이 잘린 칸은 받은 데까지 돌려준다.

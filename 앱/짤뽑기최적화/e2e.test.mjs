@@ -460,19 +460,20 @@ test("비서 사고 조종: 추론을 받는 대로 보이고, 멈춰서 고친 
   const b1 = bodies[0];
   assert.match(b1.url, /:streamGenerateContent\?alt=sse/);
   assert.equal(b1.b.generationConfig.responseMimeType, "application/json");
-  assert.deepEqual(b1.b.generationConfig.responseSchema.propertyOrdering, ["reasoning", "answer"]);
+  assert.deepEqual(b1.b.generationConfig.responseSchema.propertyOrdering, ["reasoning", "answer", "checks"]); // 2026-12-01 요구사항 체크표로 checks 칸이 더해짐
   assert.match(b1.b.systemInstruction.parts[0].text, /사고 방식: 보수적/);
   assert.ok(b1.b.safetySettings.every((x) => x.threshold === "OFF"));
   // 멈춤 → 질문은 대화에 남고, 추론 고칠 칸이 뜬다
-  await p.click("[data-tpause]"); await p.waitForSelector("[data-steer]");
+  await p.click("[data-tpause]"); await p.waitForSelector(".steer [data-steergo]"); // 2026-12-01 글로 고치는 칸은 접혀 있어 고치기 버튼으로 기다림
   hang?.abort().catch(() => {});
   assert.equal((await data()).chat.at(-1).text, "앉게 해 줘");
+  await p.click("details.sedit summary"); // 2026-12-01 줄 누르기가 생기며 글로 고치는 칸은 접혀 있다
   await p.fill("[data-steer]", "사실: 사용자는 앉은 자세를 원한다");
   await p.click("[data-steergo]");
   await p.waitForSelector("details.rs");
   const b2 = bodies[1];
   assert.match(b2.b.contents.at(-1).parts.at(-1).text, /사실: 사용자는 앉은 자세를 원한다/);
-  assert.deepEqual(b2.b.generationConfig.responseSchema.required, ["reasoning", "answer"]);
+  assert.deepEqual(b2.b.generationConfig.responseSchema.required, ["reasoning", "answer", "checks"]); // 2026-12-01 요구사항 체크표로 checks 칸이 더해짐
   let chat = (await data()).chat;
   assert.equal(chat.filter((m) => m.text === "앉게 해 줘").length, 1, "질문이 두 번 쌓이면 안 됨");
   assert.equal(chat.at(-1).text, "```scene\n- pose: sitting\n```");
@@ -481,6 +482,7 @@ test("비서 사고 조종: 추론을 받는 대로 보이고, 멈춰서 고친 
   assert.ok(await p.locator('.msg.ai [data-kind="scene"]').count(), "답 블록의 넣기 버튼이 살아 있어야 함");
   // 받은 답의 추론을 고쳐 다시 답하기
   await p.click("details.rs summary"); await p.click("[data-resteer]");
+  await p.click("details.sedit summary");
   await p.fill("[data-steer]", "사실: 서 있는 게 낫다"); await p.click("[data-steergo]");
   await p.waitForFunction(() => document.body.innerText.includes("다시 고친 답"));
   chat = (await data()).chat;
@@ -489,5 +491,47 @@ test("비서 사고 조종: 추론을 받는 대로 보이고, 멈춰서 고친 
   // 끔이면 예전처럼 generateContent
   await p.click('[data-tfw="off"]');
   assert.equal((await data()).settings.thinkFw, "off");
+  assert.deepEqual(errs, []); await p.close();
+});
+
+// 2026-12-01 요구사항 체크표·추론 줄 누르기
+test("비서 사고 조종: 요구 체크표의 빠진 요구를 눌러 다시 답하고, 추론 줄을 고정·지우기·여기부터 다시로 고친다", async () => {
+  const bodies = [];
+  const { p, errs, data } = await open({ settings: { aiKey: "x" }, draft: { slots } });
+  await p.unroute(/generativelanguage/);
+  const outs = [
+    { reasoning: "요구: 앉기\n요구: 빨간 우산\n1단계: sitting", answer: "```scene\n- pose: sitting\n```", checks: [{ req: "앉기", ok: true, where: "sitting" }, { req: "빨간 우산", ok: false, where: "빠뜨림" }] },
+    { reasoning: "red umbrella 더함", answer: "```scene\n- pose: sitting, red umbrella\n```", checks: [{ req: "앉기", ok: true }, { req: "빨간 우산", ok: true, where: "red umbrella" }] },
+    { reasoning: "", answer: "줄 고친 답", checks: [] },
+  ];
+  await p.route(/generativelanguage/, (r) => { const b = JSON.parse(r.request().postData()); bodies.push(b); r.fulfill({ status: 200, contentType: "text/event-stream", body: `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(outs[bodies.length - 1]) }] } }] })}\n\n` }); });
+  await p.goto(`${base}#/ai`); await p.waitForTimeout(500);
+  await p.fill("#ask", "앉아서 빨간 우산"); await p.click("#send");
+  await p.waitForSelector("details.ck");
+  assert.deepEqual(bodies[0].generationConfig.responseSchema.propertyOrdering, ["reasoning", "answer", "checks"]);
+  assert.match(await p.locator("details.ck summary").innerText(), /요구 2개 중 1개 담김.*1개 빠짐/);
+  assert.deepEqual((await data()).chat.at(-1).ck, [["앉기", true, "sitting"], ["빨간 우산", false, "빠뜨림"]]);
+  await p.click('[data-ckfix="1:1"]');
+  await p.waitForFunction(() => document.body.innerText.includes("red umbrella"));
+  assert.match(bodies[1].contents.at(-1).parts.at(-1).text, /고정: 요구 '빨간 우산'를 답 블록에 반드시 담는다/);
+  let chat = (await data()).chat;
+  assert.equal(chat.length, 2); assert.match(chat[1].text, /red umbrella/);
+  assert.match(await p.locator("details.ck summary").innerText(), /2개 담김 ✓/);
+  // 추론 줄 누르기
+  await p.click("details.rs summary"); await p.click("[data-resteer]");
+  const lines = () => p.$$eval(".slines .sl", (x) => x.map((y) => y.textContent));
+  const before = await lines();
+  assert.equal(before[0], "요구: 앉기");
+  await p.click('.slines li:nth-child(1) [data-sl="lock"]');
+  assert.equal((await lines())[0], "고정: 요구: 앉기");
+  await p.click('.slines li:nth-child(2) [data-sl="del"]');
+  assert.ok(!(await lines()).includes("요구: 빨간 우산"));
+  const n0 = (await lines()).length;
+  await p.click(`.slines li:nth-child(${n0}) [data-sl="cut"]`);
+  assert.equal((await lines()).length, n0 - 1);
+  await p.click("[data-steergo]");
+  await p.waitForFunction(() => document.body.innerText.includes("줄 고친 답"));
+  const sent = bodies[2].contents.at(-1).parts.at(-1).text;
+  assert.match(sent, /고정: 요구: 앉기/); assert.doesNotMatch(sent, /요구: 빨간 우산/);
   assert.deepEqual(errs, []); await p.close();
 });
