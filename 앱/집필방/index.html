@@ -92,7 +92,8 @@
   .stydesc{font-size:12.5px;color:#5c564b;min-height:1.4em}
 
   /* 화 목록, 서재 목록, 보관함 */
-  .list{display:grid;gap:6px}
+  .list{display:grid;gap:6px;grid-template-columns:minmax(0,1fr)}
+  .list>*{min-width:0}
   .item{display:flex;align-items:center;gap:8px;border:1px solid var(--선);background:var(--백지);border-radius:5px;padding:9px 10px;text-align:left;width:100%;font-family:'Gowun Dodum',sans-serif;font-size:14px;color:var(--농먹);cursor:pointer;min-height:46px}
   .item .main{flex:1;min-width:0}
   .item .main b{font-family:'Gowun Batang',serif;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -277,6 +278,13 @@
   </div>
 
   <div class="card">
+    <h3>앞 이야기 요약 <span class="n" id="recap-count"></span></h3>
+    <div class="list" id="recap-list"></div>
+    <div class="btnrow"><button class="btn ghost small" id="btn-recap">빠진 요약 지금 만들기</button></div>
+    <div class="hint">설정 탭에서 "요약 + 최근 화"를 고르면 쓰기 전에 빠진 요약을 알아서 만듭니다. 요약을 눌러 고칠 수 있습니다.</div>
+  </div>
+
+  <div class="card">
     <h3>캐시 <span class="n" id="cache-last"></span></h3>
     <div class="cachebar"><i id="cache-fill"></i></div>
     <div class="cachemeta"><span id="cache-label">아직 요청 전</span></div>
@@ -356,6 +364,12 @@
         <input type="number" id="inp-temp" value="0.9" min="0" max="2" step="0.1" inputmode="decimal">
       </div>
     </div>
+    <label for="sel-think">생각 양</label>
+    <select id="sel-think">
+      <option value="low">낮게 (싸고 빠름, 기본)</option>
+      <option value="auto">모델 기본</option>
+      <option value="high">깊게 (비싸고 느림)</option>
+    </select>
     <div class="hint">카본·네온은 쓰기 전에 생각하고, 생각한 토큰도 출력 한도에서 깎입니다. 한도가 낮으면 글이 중간에 끊기거나 비어 옵니다. 모델 최대치보다 크게 넣으면 최대치로 맞춥니다(카본·아르곤 32,768, 네온·플래시 65,536).</div>
   </div>
 
@@ -364,11 +378,14 @@
     <label for="sel-send">원고를 얼마나 보낼까</label>
     <select id="sel-send">
       <option value="all">전부 (캐시로 싸게, 기본)</option>
+      <option value="recap">요약 + 최근 화 (아주 길 때)</option>
       <option value="tail">끝부분만 (거부·끊김이 잦을 때)</option>
     </select>
+    <label for="inp-keep">요약 모드에서 통째로 보낼 최근 화 수</label>
+    <input type="number" id="inp-keep" value="3" min="1" max="20" step="1" inputmode="numeric">
     <label for="inp-tail">끝부분만일 때 보낼 글자 수</label>
     <input type="number" id="inp-tail" value="60000" min="5000" step="5000" inputmode="numeric">
-    <div class="hint">설정집은 늘 통째로 갑니다. 끝부분만 보내면 앞 내용은 설정집에 적어 둔 것만 모델이 압니다. 거부되면 쓰기 화면에 "최근 원고만 보내 다시" 단추가 뜹니다.</div>
+    <div class="hint">요약 모드: 옛 화는 플래시가 화마다 몇 줄로 요약해 두고(사건·관계 변화·떡밥·고유명사), 최근 몇 화만 원문으로 보냅니다. 요약은 원고 탭에서 보고 고칠 수 있고, 한 번 만든 요약은 그 화를 고치기 전까지 다시 안 만듭니다.<br>설정집은 늘 통째로 갑니다. 끝부분만 보내면 앞 내용은 설정집에 적어 둔 것만 모델이 압니다. 거부되면 쓰기 화면에 "최근 원고만 보내 다시" 단추가 뜹니다.</div>
   </div>
 
   <div class="card">
@@ -611,7 +628,7 @@ function newBook(title, from){
     texts:{ sys:from?from.texts.sys:SKELETON, bible:'', ms:'', order:'', sens:'' },
     styleId: from ? from.styleId||'' : '',
     lastPrefix:'', snap:{sys:null,bible:null,ms:null}, history:[], histIdx:-1,
-    ledger:[], totals:{in:0,cached:0,out:0,cost:0}, readPos:0 };
+    ledger:[], totals:{in:0,cached:0,out:0,cost:0}, readPos:0, recaps:{} };
 }
 function fixBook(b){
   b.texts = b.texts || {};
@@ -624,6 +641,7 @@ function fixBook(b){
   b.lastPrefix = b.lastPrefix || '';
   b.styleId = b.styleId || '';
   b.readPos = b.readPos || 0;
+  b.recaps = (b.recaps && typeof b.recaps==='object') ? b.recaps : {};
   b.title = b.title || '이름 없는 책';
   b.created = b.created || now(); b.updated = b.updated || now();
   if(!b.id) b.id = uid();
@@ -692,7 +710,7 @@ function savePrefs(){
     model:$('sel-model').value, sm:$('sel-sensmodel').value,
     mt:$('inp-maxtok').value, tp:$('inp-temp').value,
     tgt:$('inp-target').value, aa:$('chk-autoamount').checked,
-    send:$('sel-send').value, tail:$('inp-tail').value,
+    send:$('sel-send').value, tail:$('inp-tail').value, keep:$('inp-keep').value, think:$('sel-think').value,
     sf: CATS.map(function(c){ return $(SF[c]).value; }),
     font: prefs.font||18, night: !!prefs.night, tab: prefs.tab||'write' };
   try{ localStorage.setItem(LS_PREFS, JSON.stringify(prefs)); }catch(e){}
@@ -711,6 +729,8 @@ function applyPrefs(p){
   if(p.aa !== undefined) $('chk-autoamount').checked = !!p.aa;
   if(p.send) $('sel-send').value = p.send;
   if(p.tail) $('inp-tail').value = p.tail;
+  if(p.keep) $('inp-keep').value = p.keep;
+  if(p.think) $('sel-think').value = p.think;
   if(p.sf) p.sf.forEach(function(v,i){ if(CATS[i]) $(SF[CATS[i]]).value = v; });
   prefs.font = p.font || 18; prefs.night = !!p.night; prefs.tab = p.tab || 'write';
 }
@@ -806,8 +826,33 @@ function switchTab(t){
 }
 
 /* ── 프롬프트 조립 ── */
+function hash32(str){ var h = 2166136261; for(var i=0;i<str.length;i++){ h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h>>>0).toString(36); }
+function epKey(e, body){ return e.title+'|'+hash32(body.trim()); }
+/* 요약 모드에서 요약으로 갈 옛 화들 */
+function oldEpisodes(){
+  var ms = B.texts.ms.trim();
+  var eps = splitEpisodes(ms).filter(function(e){ return e.title !== '원고 전체'; });
+  var keep = Math.max(1, parseInt($('inp-keep').value,10)||3);
+  var heads = eps.filter(function(e){ return e.title !== '앞부분'; });
+  if(heads.length <= keep) return { ms:ms, old:[], cutAt:0 };
+  var cutEp = heads[heads.length - keep];
+  var old = eps.filter(function(e){ return e.start < cutEp.start; }).map(function(e){
+    var body = ms.slice(e.start, e.end); return { title:e.title, body:body, key:epKey(e, body) };
+  });
+  return { ms:ms, old:old, cutAt:cutEp.start };
+}
 function msToSend(forceTail){
   var ms = B.texts.ms.trim();
+  if(!forceTail && $('sel-send').value === 'recap'){
+    var o = oldEpisodes();
+    if(!o.old.length) return { text:ms, cut:0, recap:0 };
+    var lines = o.old.map(function(x){
+      var sm = B.recaps[x.key];
+      return sm ? '■ '+x.title+'\n'+sm.trim() : '■ '+x.title+' (요약 없음 — 원문)\n'+x.body.trim();
+    });
+    var made = o.old.filter(function(x){ return !!B.recaps[x.key]; }).length;
+    return { text:'【앞 이야기 요약】\n'+lines.join('\n\n')+'\n\n【최근 원고 — 원문】\n'+ms.slice(o.cutAt), cut:o.cutAt, recap:o.old.length, made:made };
+  }
   var tailMode = forceTail || $('sel-send').value === 'tail';
   if(!tailMode) return { text:ms, cut:0 };
   var n = Math.max(5000, parseInt($('inp-tail').value,10)||60000);
@@ -844,8 +889,10 @@ function cacheGauge(){
   markDirty();
   var s = msToSend();
   $('est').textContent = '보낼 분량 ≈ '+fmt(p.length + B.texts.order.length)+'자';
-  $('sendinfo').textContent = MODEL_NAME[$('sel-model').value]+'로 씀'
-    + (s.cut ? ' · 원고 끝 '+fmt(s.text.length)+'자만 보냄(설정)' : ' · 원고 전부 보냄');
+  $('sendinfo').textContent = '모델 '+MODEL_NAME[$('sel-model').value]+' · 생각 '+$('sel-think').selectedOptions[0].textContent.split(' ')[0]
+    + (s.recap ? ' · 옛 '+s.recap+'화는 요약'+(s.made<s.recap?'(빠진 '+(s.recap-s.made)+'화는 쓰기 전에 만듦)':'')+', 최근 '+(parseInt($('inp-keep').value,10)||3)+'화는 원문'
+      : s.cut ? ' · 원고 끝 '+fmt(s.text.length)+'자만 보냄' : ' · 원고 전부 보냄(캐시)');
+  renderRecaps();
 }
 function markDirty(){
   var ms = B.snap.ms!==null && B.snap.ms!==B.texts.ms;
@@ -866,10 +913,16 @@ function maxTok(model){
   var v = parseInt($('inp-maxtok').value,10)||32768;
   return Math.min(v, OUTMAX[model]||32768);
 }
+function genConfig(model, think){
+  var g = { temperature:parseFloat($('inp-temp').value)||0.9, maxOutputTokens:maxTok(model) };
+  var t = think || $('sel-think').value;
+  if(t === 'low' || t === 'high') g.thinkingConfig = { thinkingLevel:t };
+  return g;
+}
 function reqBody(model, prompt){
   return {
     contents:[{role:'user', parts:[{text:prompt}]}],
-    generationConfig:{ temperature:parseFloat($('inp-temp').value)||0.9, maxOutputTokens:maxTok(model) },
+    generationConfig:genConfig(model),
     safetySettings: CATS.map(function(c){ return {category:c, threshold:$(SF[c]).value}; })
   };
 }
@@ -1011,7 +1064,7 @@ function showErr(msg, rescue){
   $('rescue').style.display = rescue ? 'flex' : 'none';
   if(rescue){
     var nxt = nextModel($('sel-model').value);
-    $('btn-rescue-model').textContent = MODEL_NAME[nxt]+'로 다시';
+    $('btn-rescue-model').textContent = '다른 모델('+MODEL_NAME[nxt]+')로 다시';
   }
 }
 function hideErr(){ $('err-box').style.display = 'none'; $('rescue').style.display = 'none'; }
@@ -1027,11 +1080,105 @@ function showResult(t){
   updateQuota(t);
 }
 
+/* ── 앞 이야기 요약 ── */
+var RECAP_MODEL = 'gemini-3.8-flash';
+function missingRecaps(){ return oldEpisodes().old.filter(function(x){ return !B.recaps[x.key]; }); }
+function makeRecaps(){
+  var miss = missingRecaps();
+  if(!miss.length) return Promise.resolve(0);
+  var batches = [], cur = [], size = 0;
+  miss.forEach(function(x){
+    if(cur.length && (size + x.body.length > 120000 || cur.length >= 20)){ batches.push(cur); cur = []; size = 0; }
+    cur.push(x); size += x.body.length;
+  });
+  if(cur.length) batches.push(cur);
+  var done = 0, bookId = B.id;
+  var step = function(i){
+    if(i >= batches.length) return Promise.resolve(done);
+    var bt = batches[i];
+    $('usage-line').textContent = '앞 이야기 요약 중 · '+(done+1)+'~'+(done+bt.length)+' / '+miss.length+'화';
+    var prompt = '아래는 연재 소설의 여러 화다. 다음 화를 이어 쓸 작가가 잊으면 안 되는 것만 남겨 화마다 요약하라.\n'+
+      '- 담을 것: 일어난 사건(순서대로), 인물의 상태·관계 변화, 새로 나온 설정·고유명사·숫자, 풀리지 않은 떡밥과 약속, 화가 끝난 장면과 장소.\n'+
+      '- 화마다 4~7줄. 고유명사·호칭·숫자는 원문 그대로. 감상·평가·예측 금지.\n'+
+      '- 배열의 칸 수는 화 수('+bt.length+')와 같게, 순서도 같게.\n\n'+
+      bt.map(function(x, k){ return '=== '+(k+1)+'번째: '+x.title+' ===\n'+x.body.trim(); }).join('\n\n');
+    var body = { contents:[{role:'user', parts:[{text:prompt}]}],
+      generationConfig:{ temperature:0.2, maxOutputTokens:32768, thinkingConfig:{thinkingLevel:'low'},
+        responseMimeType:'application/json', responseSchema:{ type:'ARRAY', items:{ type:'STRING' } } },
+      safetySettings: CATS.map(function(c){ return {category:c, threshold:$(SF[c]).value}; }) };
+    var t0 = now();
+    return fetch(API+RECAP_MODEL+':generateContent', { method:'POST', headers:keyHeaders(), body:JSON.stringify(body) })
+      .then(function(res){ return res.text().then(function(t){
+        var d = null; try{ d = JSON.parse(t); }catch(e){}
+        if(!res.ok) throw {msg:'요약 실패: HTTP '+res.status+' — '+(d && d.error ? d.error.message : t.slice(0,300))};
+        var out = extractOut(d), arr = null;
+        try{ arr = JSON.parse(out.text); }catch(e){}
+        if(!Array.isArray(arr) || arr.length !== bt.length) throw {msg:'요약 실패: 화 수가 안 맞게 왔습니다('+(Array.isArray(arr)?arr.length:'형식 오류')+'/'+bt.length+(out.fin?', '+out.fin:'')+')'};
+        var bk = findBook(bookId);
+        bt.forEach(function(x, k){ if(String(arr[k]).trim()) bk.recaps[x.key] = String(arr[k]).trim(); });
+        done += bt.length;
+        if(bk === B) addLedger('요약', RECAP_MODEL, out.u||{}, Math.round((now()-t0)/1000));
+        persist();
+        return step(i+1);
+      }); });
+  };
+  return step(0);
+}
+function pruneRecaps(){
+  /* 원고에서 사라진(고친) 화의 옛 요약은 지운다 */
+  var live = {};
+  splitEpisodes(B.texts.ms.trim()).forEach(function(e){ live[epKey(e, B.texts.ms.trim().slice(e.start, e.end))] = 1; });
+  Object.keys(B.recaps).forEach(function(k){ if(!live[k]) delete B.recaps[k]; });
+}
+function renderRecaps(){
+  var o = oldEpisodes(), box = $('recap-list');
+  if(!box) return;
+  var all = splitEpisodes(B.texts.ms.trim()).filter(function(e){ return e.title!=='원고 전체'; });
+  var ms = B.texts.ms.trim();
+  var items = all.map(function(e){ var body = ms.slice(e.start, e.end); return {title:e.title, key:epKey(e, body)}; });
+  var have = items.filter(function(x){ return B.recaps[x.key]; });
+  $('recap-count').textContent = have.length+'화 요약됨'+(o.old.length ? ' · 요약 모드에서 요약으로 갈 화 '+o.old.length : '');
+  if(!items.length){ box.innerHTML = '<div class="hint">화 제목("1화" 꼴)이 있어야 화별로 요약합니다.</div>'; return; }
+  var oldKeys = {}; o.old.forEach(function(x){ oldKeys[x.key] = 1; });
+  box.innerHTML = items.slice().reverse().map(function(x){
+    var sm = B.recaps[x.key] || (oldKeys[x.key] ? '' : null);
+    return '<button class="item" data-recap="'+esc(x.key)+'" data-title="'+esc(x.title)+'"><span class="main"><b>'+esc(x.title)+'</b><small>'+(sm ? esc(sm.replace(/\s+/g,' ').slice(0,60)) : sm === null ? '최근 화 — 원문으로 감' : '요약 없음 — 쓰기 전에 만듦')+'</small></span></button>';
+  }).join('');
+}
+$('recap-list').addEventListener('click', function(ev){
+  var el = ev.target.closest('[data-recap]'); if(!el) return;
+  var key = el.getAttribute('data-recap'), bookId = B.id;
+  openSheet(el.getAttribute('data-title')+' — 요약', B.recaps[key] || '', '이 요약은 요약 모드에서 원문 대신 갑니다. 비우고 저장하면 다음에 다시 만듭니다.', function(v){
+    if(B.id !== bookId) return;
+    if(v.trim()) B.recaps[key] = v.trim(); else delete B.recaps[key];
+    cacheGauge(); persist();
+  });
+});
+$('btn-recap').addEventListener('click', function(){
+  if(!$('inp-key').value.trim()){ toast('설정 탭에서 키를 먼저 넣어 주세요'); return; }
+  if(aborter) return;
+  if(!missingRecaps().length){ toast('빠진 요약이 없습니다 (최근 '+(parseInt($('inp-keep').value,10)||3)+'화는 원문으로 가서 요약 안 함)'); return; }
+  $('btn-recap').disabled = true;
+  makeRecaps().then(function(n){ toast(n+'화 요약했습니다'); }, function(e){ toast(String(e && (e.msg||e.message) || e)); })
+    .then(function(){ $('btn-recap').disabled = false; pruneRecaps(); cacheGauge(); persist(); });
+});
+
 /* ── 쓰기 ── */
 var lastOrder = null;
 function runWrite(opt){
   opt = opt || {};
   hideErr();
+  if($('inp-key').value.trim() && !opt.tail && !opt.recapsReady && $('sel-send').value === 'recap' && missingRecaps().length){
+    aborter = new AbortController();
+    busy(true, '앞 이야기 요약');
+    return makeRecaps().then(function(){
+      busy(false); pruneRecaps(); cacheGauge();
+      opt.recapsReady = true; return runWrite(opt);
+    }, function(e){
+      busy(false);
+      showErr(String(e && (e.msg || e.message) || e) + '\n요약 없이 쓰려면 설정 탭에서 "전부"를 고르세요.', false);
+    });
+  }
   if(!$('inp-key').value.trim()){ showErr('API 키가 없습니다 — 설정 탭에서 넣어 주세요.'); return; }
   if(!B.texts.order.trim()){ showErr('지시가 비어 있습니다 — "다음 화를 써라" 한 줄이면 됩니다. 아니면 "다음 화" 단추를.'); return; }
   var forceTail = !!opt.tail;
@@ -1049,7 +1196,7 @@ function runWrite(opt){
   showResult('');
   $('ta-result').closest('.card').scrollIntoView({block:'start', behavior:'smooth'});
   setTimeout(function(){ window.scrollBy(0, -$('top').offsetHeight - 8); }, 350);
-  $('ta-result').placeholder = MODEL_NAME[model]+'가 생각하는 중 — 첫 문장이 오면 여기에 흘러나옵니다.';
+  $('ta-result').placeholder = MODEL_NAME[model]+' 모델이 생각하는 중 — 첫 문장이 오면 여기에 흘러나옵니다.';
   var t0 = now();
   streamOrPlain(model, prompt, function(txt){
     liveChars = txt.length;
@@ -1523,7 +1670,7 @@ $('ta-result').addEventListener('input', function(){
     if(B.histIdx>=0 && B.history[B.histIdx]) { B.history[B.histIdx].text = $('ta-result').value; persist(); }
   }, 600);
 });
-['inp-key','chk-save','sel-model','sel-sensmodel','inp-maxtok','inp-temp','inp-target','chk-autoamount','sel-send','inp-tail','sf-harassment','sf-hate','sf-explicit','sf-danger'].forEach(function(id){
+['inp-key','chk-save','sel-model','sel-sensmodel','inp-maxtok','inp-temp','inp-target','chk-autoamount','sel-send','inp-tail','inp-keep','sel-think','sf-harassment','sf-hate','sf-explicit','sf-danger'].forEach(function(id){
   $(id).addEventListener('change', function(){ savePrefs(); cacheGauge(); updateQuota($('ta-result').value); });
 });
 var tabs = document.querySelectorAll('.tab');
