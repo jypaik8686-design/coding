@@ -134,6 +134,12 @@
   .sheet textarea{flex:1;border:none;border-radius:0;padding:14px 16px;resize:none;background:var(--종이)}
   .sheet .note{font-size:12px;color:#8a621f;padding:6px 12px;border-top:1px solid var(--선)}
 
+  .mv{display:flex;flex-direction:column;gap:2px;flex:0 0 auto}
+  .mv .btn{min-height:32px;padding:3px 10px;font-size:13px}
+  .bsug li{list-style:none;margin:6px 0}
+  .bsug label{display:flex;gap:8px;align-items:flex-start;margin:0;font-size:14px;color:var(--농먹)}
+  .bsug input{margin-top:5px}
+  #ta-outline{min-height:120px;font-size:15px}
   .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--먹);color:var(--백지);padding:10px 16px;border-radius:99px;font-size:14px;z-index:60;display:none;max-width:90vw;text-align:center}
 </style>
 </head>
@@ -185,8 +191,19 @@
     <div class="btnrow">
       <button class="btn" id="btn-next">다음 화</button>
       <button class="btn" id="btn-write">이 지시로 쓰기</button>
+      <button class="btn ghost" id="btn-outline">개요 먼저</button>
       <button class="btn ghost" id="btn-first">1화</button>
       <button class="btn warn" id="btn-stop" style="display:none">■ 중지</button>
+    </div>
+    <div id="outline-box" style="display:none">
+      <label for="ta-outline">이번 화 개요 — 고친 뒤 "개요대로 쓰기"</label>
+      <textarea id="ta-outline"></textarea>
+      <div class="btnrow">
+        <button class="btn small" id="btn-outline-write">개요대로 쓰기</button>
+        <button class="btn ghost small" id="btn-outline-again">개요 다시</button>
+        <button class="btn ghost small" id="btn-outline-clear">개요 지우기</button>
+      </div>
+      <div class="hint">개요가 있는 동안에는 "다음 화"·"이 지시로 쓰기"도 이 개요를 따라 씁니다. 원고에 덧붙이면 개요는 비워집니다.</div>
     </div>
     <div class="hint" id="sendinfo"></div>
     <div class="err" id="err-box" role="alert"></div>
@@ -206,10 +223,25 @@
       <button class="btn ghost small" id="btn-extend" style="display:none">모자란 만큼 더 쓰기</button>
       <button class="btn ghost small" id="btn-copy" disabled>복사</button>
     </div>
+    <div class="btnrow">
+      <button class="btn ghost small" id="btn-part">고른 부분 다시 쓰기</button>
+      <button class="btn ghost small" id="btn-part-undo" style="display:none">부분 다시 쓰기 되돌리기</button>
+      <span class="hint" style="margin:0">글을 길게 눌러 고른 뒤</span>
+    </div>
     <div class="btnrow" id="undo-row" style="display:none">
       <span class="hint grow" style="margin:0">방금 원고에 덧붙였습니다.</span>
       <button class="btn ghost small" id="btn-undo-append">덧붙이기 되돌리기</button>
     </div>
+  </div>
+
+  <div class="card" id="bsug-card" style="display:none">
+    <h3>설정집에 더할 것 <span class="n" id="bsug-from"></span></h3>
+    <ul class="bsug" id="bsug-list"></ul>
+    <div class="btnrow">
+      <button class="btn small" id="btn-bsug-add">고른 것 설정집 맨 뒤에 넣기</button>
+      <button class="btn ghost small" id="btn-bsug-close">닫기</button>
+    </div>
+    <div class="hint">맨 뒤에 덧붙여서 캐시는 안 깨집니다. 틀린 항목은 체크를 빼세요.</div>
   </div>
 
   <details id="hist-sec">
@@ -250,6 +282,7 @@
     <div class="hint">화를 누르면 그 화만 크게 열어 고칩니다. 제목 줄이 "1화", "제3화"처럼 시작하면 화로 나뉩니다.</div>
     <div class="btnrow">
       <button class="btn small" id="btn-edit-ms">원고 전체 크게 고치기</button>
+      <button class="btn ghost small" id="btn-reorder">화 순서 바꾸기</button>
       <button class="btn ghost small" id="btn-insert">글 붙여 넣기</button>
       <button class="btn ghost small" id="btn-dl">원고 저장(.txt)</button>
     </div>
@@ -264,10 +297,18 @@
     <div class="warnline" id="ms-note"></div>
   </div>
 
+  <details id="ver-sec">
+    <summary>원고 되돌리기 <span class="n" id="ver-count" style="font-family:'Gowun Dodum';font-weight:400;font-size:12px;color:var(--회묘)"></span></summary>
+    <div class="details-body">
+      <div class="list" id="ver-list"></div>
+      <div class="hint">덧붙이기·화 고치기·전체 고치기·모두 바꾸기·순서 바꾸기·되돌리기 전에 그때 원고를 자동으로 남깁니다(최근 20개). 누르면 그 판으로 돌아가고, 돌아가기 전 원고도 남습니다.</div>
+    </div>
+  </details>
+
   <div class="card">
     <div class="doc-head"><span class="t">설정집</span><span class="m" id="m-bible">0자</span></div>
     <textarea id="ta-bible" class="doc" placeholder="인물·장소·시간선·세계 규칙·금기…"></textarea>
-    <div class="btnrow"><button class="btn ghost small" id="btn-edit-bible">크게 고치기</button></div>
+    <div class="btnrow"><button class="btn ghost small" id="btn-edit-bible">크게 고치기</button><button class="btn ghost small" id="btn-bsug-run">마지막 화에서 설정 뽑기</button></div>
   </div>
 
   <div class="card">
@@ -385,6 +426,7 @@
     <input type="number" id="inp-keep" value="3" min="1" max="20" step="1" inputmode="numeric">
     <label for="inp-tail">끝부분만일 때 보낼 글자 수</label>
     <input type="number" id="inp-tail" value="60000" min="5000" step="5000" inputmode="numeric">
+    <label style="display:flex;align-items:center;gap:6px;font-size:13px;margin-top:12px"><input type="checkbox" id="chk-bsug" checked>원고에 덧붙이면 설정집에 더할 것을 자동으로 뽑기 (플래시 한 번)</label>
     <div class="hint">요약 모드: 옛 화는 플래시가 화마다 몇 줄로 요약해 두고(사건·관계 변화·떡밥·고유명사), 최근 몇 화만 원문으로 보냅니다. 요약은 원고 탭에서 보고 고칠 수 있고, 한 번 만든 요약은 그 화를 고치기 전까지 다시 안 만듭니다.<br>설정집은 늘 통째로 갑니다. 끝부분만 보내면 앞 내용은 설정집에 적어 둔 것만 모델이 압니다. 거부되면 쓰기 화면에 "최근 원고만 보내 다시" 단추가 뜹니다.</div>
   </div>
 
@@ -423,6 +465,8 @@
     <input type="text" id="find-r" placeholder="바꿀 말" aria-label="바꿀 말">
     <button class="btn ghost small" id="find-next">다음</button>
     <button class="btn ghost small" id="find-all">모두 바꾸기</button>
+    <button class="btn ghost small" id="sheet-part">고른 부분 다시</button>
+    <button class="btn ghost small" id="sheet-part-undo" style="display:none">되돌리기</button>
     <span class="hint" id="find-info" style="margin:0;align-self:center"></span>
   </div>
   <textarea id="sheet-ta" aria-labelledby="sheet-title"></textarea>
@@ -625,7 +669,7 @@ var prefs = {};
 
 function newBook(title, from){
   return { id:uid(), title:title||'새 책', created:now(), updated:now(),
-    texts:{ sys:from?from.texts.sys:SKELETON, bible:'', ms:'', order:'', sens:'' },
+    texts:{ sys:from?from.texts.sys:SKELETON, bible:'', ms:'', order:'', sens:'', outline:'' },
     styleId: from ? from.styleId||'' : '',
     lastPrefix:'', snap:{sys:null,bible:null,ms:null}, history:[], histIdx:-1,
     ledger:[], totals:{in:0,cached:0,out:0,cost:0}, readPos:0, recaps:{} };
@@ -642,6 +686,8 @@ function fixBook(b){
   b.styleId = b.styleId || '';
   b.readPos = b.readPos || 0;
   b.recaps = (b.recaps && typeof b.recaps==='object') ? b.recaps : {};
+  b.versions = Array.isArray(b.versions) ? b.versions : [];
+  if(typeof b.texts.outline !== 'string') b.texts.outline = '';
   b.title = b.title || '이름 없는 책';
   b.created = b.created || now(); b.updated = b.updated || now();
   if(!b.id) b.id = uid();
@@ -710,7 +756,7 @@ function savePrefs(){
     model:$('sel-model').value, sm:$('sel-sensmodel').value,
     mt:$('inp-maxtok').value, tp:$('inp-temp').value,
     tgt:$('inp-target').value, aa:$('chk-autoamount').checked,
-    send:$('sel-send').value, tail:$('inp-tail').value, keep:$('inp-keep').value, think:$('sel-think').value,
+    bsug:$('chk-bsug').checked, send:$('sel-send').value, tail:$('inp-tail').value, keep:$('inp-keep').value, think:$('sel-think').value,
     sf: CATS.map(function(c){ return $(SF[c]).value; }),
     font: prefs.font||18, night: !!prefs.night, tab: prefs.tab||'write' };
   try{ localStorage.setItem(LS_PREFS, JSON.stringify(prefs)); }catch(e){}
@@ -730,6 +776,7 @@ function applyPrefs(p){
   if(p.send) $('sel-send').value = p.send;
   if(p.tail) $('inp-tail').value = p.tail;
   if(p.keep) $('inp-keep').value = p.keep;
+  if(p.bsug !== undefined) $('chk-bsug').checked = !!p.bsug;
   if(p.think) $('sel-think').value = p.think;
   if(p.sf) p.sf.forEach(function(v,i){ if(CATS[i]) $(SF[CATS[i]]).value = v; });
   prefs.font = p.font || 18; prefs.night = !!p.night; prefs.tab = p.tab || 'write';
@@ -794,17 +841,19 @@ function openBook(id, quiet){
   if(B.histIdx >= 0 && B.history[B.histIdx]){ showResult(B.history[B.histIdx].text); }
   else showResult('');
   $('btn-bookname').textContent = B.title;
-  counts(); cacheGauge(); renderLedger(); renderHistory(); renderStyles(); renderEpisodes(); renderBooks();
+  counts(); cacheGauge(); renderLedger(); renderHistory(); renderStyles(); renderEpisodes(); renderBooks(); renderVersions();
+  $('bsug-card').style.display = 'none'; reorderMode = false; $('btn-reorder').textContent = '화 순서 바꾸기';
   if(curTab === 'read') renderReader();
   if(!quiet){ persist(); toast('「'+B.title+'」 열었습니다'); }
 }
 function syncFromInputs(){
   B.texts.sys = $('ta-sys').value; B.texts.bible = $('ta-bible').value;
-  B.texts.order = $('ta-order').value; B.texts.sens = $('ta-sens').value;
+  B.texts.order = $('ta-order').value; B.texts.sens = $('ta-sens').value; B.texts.outline = $('ta-outline').value;
 }
 function syncToInputs(){
   $('ta-sys').value = B.texts.sys; $('ta-bible').value = B.texts.bible;
   $('ta-order').value = B.texts.order; $('ta-sens').value = B.texts.sens;
+  $('ta-outline').value = B.texts.outline || ''; $('outline-box').style.display = B.texts.outline ? '' : 'none';
 }
 
 /* ── 탭 ── */
@@ -1035,7 +1084,7 @@ function renderLedger(){
 
 /* ── 진행 표시 ── */
 function busy(on, label){
-  ['btn-write','btn-next','btn-first','btn-sens','btn-reroll','btn-extend','btn-append','btn-rescue-tail','btn-rescue-model'].forEach(function(id){ $(id).disabled = on; });
+  ['btn-write','btn-next','btn-first','btn-outline','btn-outline-write','btn-outline-again','btn-part','sheet-part','btn-sens','btn-reroll','btn-extend','btn-append','btn-rescue-tail','btn-rescue-model'].forEach(function(id){ $(id).disabled = on; });
   if(on){
     busyStart = now(); liveChars = 0;
     $('btn-stop').style.display = '';
@@ -1073,6 +1122,7 @@ function nextModel(m){ var i = RESCUE_ORDER.indexOf(m); return RESCUE_ORDER[(i+1
 /* ── 결과 칸 ── */
 function showResult(t){
   var ta = $('ta-result');
+  partUndo['ta-result'] = null; $('btn-part-undo').style.display = 'none';
   ta.value = t || '';
   ta.classList.toggle('muted', !t);
   lastResult = t || '';
@@ -1180,7 +1230,10 @@ function runWrite(opt){
     });
   }
   if(!$('inp-key').value.trim()){ showErr('API 키가 없습니다 — 설정 탭에서 넣어 주세요.'); return; }
-  if(!B.texts.order.trim()){ showErr('지시가 비어 있습니다 — "다음 화를 써라" 한 줄이면 됩니다. 아니면 "다음 화" 단추를.'); return; }
+  if(!B.texts.order.trim()){
+    if(opt.outline){ B.texts.order = nextOrder(); $('ta-order').value = B.texts.order; }
+    else { showErr('지시가 비어 있습니다 — "다음 화를 써라" 한 줄이면 됩니다. 아니면 "다음 화" 단추를.'); return; }
+  }
   var forceTail = !!opt.tail;
   var prefix = buildPrefix(forceTail);
   var orderText = B.texts.order.trim();
@@ -1188,8 +1241,14 @@ function runWrite(opt){
   if($('chk-autoamount').checked && tgt>0){
     orderText += '\n분량은 공백 포함 '+fmt(tgt)+'자 이상으로 써라. 분량을 채우려고 요약하거나 장면을 건너뛰지 말고, 이야기를 계속 전개하라.';
   }
+  if(opt.outline){
+    orderText = B.texts.order.trim() + '\n\n지금은 본문을 쓰지 말고 이번 화의 개요만 써라. 장면 3~6개를 번호로 적고, 장면마다 1~2줄(누가·어디서·무엇을 하고 어떻게 끝나는지). 앞 화에서 이어지는 고리와 이번 화의 끝 장면을 꼭 넣어라. 개요 말고 다른 말은 쓰지 마라.';
+  } else if(B.texts.outline.trim()){
+    orderText += '\n\n【이번 화 개요 — 이 순서와 내용대로 쓴다】\n' + B.texts.outline.trim();
+  }
   var prompt = prefix + styleBlock() + '\n\n【지시】\n' + orderText;
   var model = opt.model || $('sel-model').value;
+  if(opt.outline) return runOutlineCall(model, prompt, prefix, forceTail, opt);
   lastOrder = {tail:forceTail, model:opt.model||null};
   aborter = new AbortController();
   busy(true, MODEL_NAME[model]+' 쓰는');
@@ -1235,6 +1294,99 @@ function runWrite(opt){
     showErr(String(e && (e.msg || e.message) || e), true);
   });
 }
+
+function runOutlineCall(model, prompt, prefix, forceTail, opt){
+  aborter = new AbortController();
+  busy(true, '개요 쓰는');
+  $('outline-box').style.display = '';
+  $('ta-outline').value = '';
+  $('ta-outline').placeholder = '개요를 받는 중…';
+  var t0 = now();
+  return streamOrPlain(model, prompt, function(txt){ liveChars = txt.length; $('ta-outline').value = txt; })
+    .then(function(out){
+      busy(false);
+      $('ta-outline').value = out.text || '';
+      B.texts.outline = out.text || '';
+      var secs = Math.round((now()-t0)/1000), u = out.u||{};
+      $('usage-line').textContent = '개요 · '+usageText(u, secs);
+      if(!out.text) showErr('개요가 비어 왔습니다'+(out.fin?' ('+out.fin+')':''), true);
+      if(!forceTail && !opt.model){ B.lastPrefix = prefix; B.snap = { sys:B.texts.sys, bible:B.texts.bible, ms:B.texts.ms }; }
+      addLedger('개요', model, u, secs);
+      cacheGauge(); persist();
+    }).catch(function(e){ busy(false); showErr(String(e && (e.msg || e.message) || e), true); });
+}
+
+/* ── 부분 다시 쓰기 ── */
+var selMemo = {};
+['ta-result','sheet-ta'].forEach(function(id){
+  var ta = $(id);
+  var keep = function(){ if(ta.selectionEnd > ta.selectionStart) selMemo[id] = { s:ta.selectionStart, e:ta.selectionEnd, v:ta.value }; };
+  ['select','keyup','mouseup','touchend'].forEach(function(ev){ ta.addEventListener(ev, keep); });
+});
+document.addEventListener('selectionchange', function(){
+  var a = document.activeElement;
+  if(a && (a.id === 'ta-result' || a.id === 'sheet-ta') && a.selectionEnd > a.selectionStart) selMemo[a.id] = { s:a.selectionStart, e:a.selectionEnd, v:a.value };
+});
+var partUndo = {};
+function rewritePart(id, after){
+  var ta = $(id);
+  var m = selMemo[id];
+  var s0 = ta.selectionStart, e0 = ta.selectionEnd;
+  if(e0 > s0) m = { s:s0, e:e0, v:ta.value };
+  if(!m || m.v !== ta.value || m.e - m.s < 2){ toast('다시 쓸 부분을 길게 눌러 먼저 고르세요'); return; }
+  if(!$('inp-key').value.trim()){ toast('설정 탭에서 키를 먼저 넣어 주세요'); return; }
+  if(aborter) return;
+  var how = prompt('어떻게 바꿀까요? (비우면 뜻은 두고 더 낫게)', '');
+  if(how === null) return;
+  var text = ta.value, sel = text.slice(m.s, m.e);
+  var before = text.slice(Math.max(0, m.s - 2500), m.s), aft = text.slice(m.e, m.e + 1500);
+  var p = '너는 이 소설의 작가다. 【앞】과 【뒤】 사이에 들어갈 【다시 쓸 부분】만 새로 써라.\n'+
+    '- 앞뒤와 문장이 자연스럽게 이어지게. 인물·설정은 설정집을 따른다.\n'+
+    '- 바꾸는 방향: '+(how.trim() || '뜻과 사건은 그대로 두고 문장을 더 낫게')+'\n'+
+    '- 출력은 바꾼 부분의 본문만. 설명, 따옴표로 감싸기, 【앞】·【뒤】 되풀이 금지.\n\n'+
+    '【설정집】\n'+(B.texts.bible.trim()||'(비어 있음)')+styleBlock()+
+    '\n\n【앞】\n'+before+'\n\n【다시 쓸 부분】\n'+sel+'\n\n【뒤】\n'+aft;
+  var model = $('sel-model').value;
+  aborter = new AbortController();
+  busy(true, '부분 다시 쓰는');
+  if(id === 'sheet-ta') $('find-info').textContent = '다시 쓰는 중…';
+  var t0 = now();
+  callApi(model, p).then(function(out){
+    busy(false);
+    if(id === 'sheet-ta') $('find-info').textContent = '';
+    var nt = (out.text||'').replace(/^\s+|\s+$/g,'');
+    if(nt) nt = sel.match(/^\s*/)[0] + nt + sel.match(/\s*$/)[0];   /* 고른 부분 앞뒤 빈 줄은 그대로 */
+    if(!nt){ $('usage-line').textContent = ''; toast('다시 쓴 글이 비어 왔습니다'+(out.fin?' ('+out.fin+')':'')); return; }
+    if(ta.value !== text){ toast('그사이 글이 바뀌어서 넣지 않았습니다'); return; }
+    partUndo[id] = text;
+    ta.value = text.slice(0, m.s) + nt + text.slice(m.e);
+    ta.focus(); ta.setSelectionRange(m.s, m.s + nt.length);
+    selMemo[id] = null;
+    $(id === 'ta-result' ? 'btn-part-undo' : 'sheet-part-undo').style.display = '';
+    var secs = Math.round((now()-t0)/1000);
+    $('usage-line').textContent = '부분 다시 · '+usageText(out.u||{}, secs);
+    addLedger('부분 다시', model, out.u||{}, secs);
+    if(after) after();
+    persist();
+    toast('고른 부분을 바꿨습니다 ('+fmt(sel.length)+'자 → '+fmt(nt.length)+'자)');
+  }).catch(function(e){
+    busy(false);
+    $('usage-line').textContent = '';
+    if(id === 'sheet-ta') $('find-info').textContent = '';
+    toast('다시 쓰지 못했습니다: '+String(e && (e.msg || e.message) || e).slice(0,120));
+  });
+}
+function partUndoDo(id, after){
+  if(partUndo[id] == null) return;
+  $(id).value = partUndo[id]; partUndo[id] = null;
+  $(id === 'ta-result' ? 'btn-part-undo' : 'sheet-part-undo').style.display = 'none';
+  if(after) after();
+}
+var resultChanged = function(){ $('ta-result').dispatchEvent(new Event('input')); };
+$('btn-part').addEventListener('click', function(){ rewritePart('ta-result', resultChanged); });
+$('btn-part-undo').addEventListener('click', function(){ partUndoDo('ta-result', resultChanged); });
+$('sheet-part').addEventListener('click', function(){ rewritePart('sheet-ta', sheetCount); });
+$('sheet-part-undo').addEventListener('click', function(){ partUndoDo('sheet-ta', sheetCount); });
 
 /* ── 늘이기 ── */
 function runExtend(){
@@ -1325,22 +1477,133 @@ $('history-box').addEventListener('click', function(ev){
   $('ta-result').scrollIntoView({block:'start'});
 });
 
+/* ── 설정집 갱신 제안 ── */
+function lastEpTitle(text){
+  var m = text.match(HEAD_NUM_RE);
+  var line = text.split('\n')[0].trim();
+  return m ? line.replace(/[#*]/g,'').trim().slice(0,30) : '새 원고';
+}
+var bsugItems = [], bsugLabel = '';
+function suggestBible(text, label){
+  var bookId = B.id;
+  $('bsug-card').style.display = '';
+  $('bsug-from').textContent = label+' · 뽑는 중…';
+  $('bsug-list').innerHTML = '<li class="hint">플래시가 설정집과 견주는 중입니다.</li>';
+  $('btn-bsug-add').disabled = true;
+  var prompt = '아래 [설정집]과 [새 원고]를 견주어, 새 원고에서 처음 나왔거나 바뀐 것 가운데 다음 화를 쓸 때 기억해야 할 것만 뽑아라.\n'+
+    '- 뽑을 것: 새 인물(이름·관계·특징), 새 고유명사·장소·물건, 인물의 상태·관계 변화, 새로 생긴 약속·비밀·떡밥, 날짜·금액·나이 같은 숫자.\n'+
+    '- 설정집에 이미 같은 뜻으로 있는 것은 빼라. 원고에 없는 것을 지어내지 마라.\n'+
+    '- 항목마다 kind는 인물·장소·물건·관계·사건·떡밥·숫자 가운데 하나, text는 한 줄. 이름·숫자는 원문 표기 그대로. 없으면 빈 배열.\n\n'+
+    '【설정집】\n'+(B.texts.bible.trim()||'(비어 있음)')+'\n\n【새 원고】\n'+text;
+  var body = { contents:[{role:'user', parts:[{text:prompt}]}],
+    generationConfig:{ temperature:0.2, maxOutputTokens:8192, thinkingConfig:{thinkingLevel:'low'}, responseMimeType:'application/json',
+      responseSchema:{ type:'ARRAY', items:{ type:'OBJECT', properties:{ kind:{type:'STRING'}, text:{type:'STRING'} }, required:['kind','text'] } } },
+    safetySettings: CATS.map(function(c){ return {category:c, threshold:$(SF[c]).value}; }) };
+  var t0 = now();
+  return fetch(API+RECAP_MODEL+':generateContent', { method:'POST', headers:keyHeaders(), body:JSON.stringify(body) })
+    .then(function(res){ return res.text().then(function(t){
+      var d = null; try{ d = JSON.parse(t); }catch(e){}
+      if(!res.ok) throw new Error('HTTP '+res.status+' — '+(d && d.error ? d.error.message : t.slice(0,200)));
+      var out = extractOut(d), arr = [];
+      try{ arr = JSON.parse(out.text); }catch(e){ throw new Error('형식 오류'+(out.fin?' ('+out.fin+')':'')); }
+      var bk = findBook(bookId);
+      if(bk === B) addLedger('설정 뽑기', RECAP_MODEL, out.u||{}, Math.round((now()-t0)/1000));
+      if(B.id !== bookId) return;
+      bsugItems = (Array.isArray(arr) ? arr : []).filter(function(x){ return x && x.text; });
+      bsugLabel = label;
+      renderBsug(); persist();
+    }); })
+    .catch(function(e){
+      if(B.id !== bookId) return;
+      $('bsug-from').textContent = label;
+      $('bsug-list').innerHTML = '<li class="hint">뽑지 못했습니다: '+esc(e.message||e)+'</li>';
+    });
+}
+function renderBsug(){
+  $('bsug-from').textContent = bsugLabel+' · '+bsugItems.length+'개';
+  if(!bsugItems.length){ $('bsug-list').innerHTML = '<li class="hint">새로 더할 것이 없습니다.</li>'; $('btn-bsug-add').disabled = true; return; }
+  $('bsug-list').innerHTML = bsugItems.map(function(x, i){
+    return '<li><label><input type="checkbox" data-bs="'+i+'" checked><span><b>'+esc(x.kind||'기타')+'</b> · '+esc(x.text)+'</span></label></li>';
+  }).join('');
+  $('btn-bsug-add').disabled = false;
+}
+$('btn-bsug-add').addEventListener('click', function(){
+  var picked = [];
+  var boxes = $('bsug-list').querySelectorAll('[data-bs]');
+  for(var i=0;i<boxes.length;i++) if(boxes[i].checked) picked.push(bsugItems[parseInt(boxes[i].getAttribute('data-bs'),10)]);
+  if(!picked.length){ toast('고른 것이 없습니다'); return; }
+  var add = '【'+bsugLabel+'에서 더함】\n' + picked.map(function(x){ return '- '+(x.kind||'기타')+': '+x.text; }).join('\n');
+  B.texts.bible = (B.texts.bible.trim() ? B.texts.bible.replace(/\s+$/,'')+'\n\n' : '') + add;
+  $('ta-bible').value = B.texts.bible;
+  counts(); cacheGauge(); persist();
+  $('bsug-card').style.display = 'none';
+  toast(picked.length+'개를 설정집에 넣었습니다');
+});
+$('btn-bsug-close').addEventListener('click', function(){ $('bsug-card').style.display = 'none'; });
+$('btn-bsug-run').addEventListener('click', function(){
+  if(!$('inp-key').value.trim()){ toast('설정 탭에서 키를 먼저 넣어 주세요'); return; }
+  var o = epBlocks(), last = o.blocks[o.blocks.length-1];
+  var text = last ? last.text : B.texts.ms.trim().slice(-8000);
+  if(!text){ toast('원고가 비었습니다'); return; }
+  switchTab('write');
+  suggestBible(text, last ? last.title : '원고 끝');
+  setTimeout(function(){ $('bsug-card').scrollIntoView({block:'center'}); }, 50);
+});
+
+/* ── 원고 판 기록 ── */
+var VER_MAX = 20, VER_CHARS = 3000000;
+function snapshotMs(label){
+  var cur = B.texts.ms;
+  var last = B.versions[B.versions.length-1];
+  if(last && last.ms === cur) return;
+  if(!cur.trim() && !B.versions.length) return;
+  B.versions.push({ at:now(), label:label, ms:cur });
+  var total = B.versions.reduce(function(a,v){ return a + v.ms.length; }, 0);
+  while(B.versions.length > VER_MAX || (B.versions.length > 2 && total > VER_CHARS)){ total -= B.versions[0].ms.length; B.versions.shift(); }
+}
+function setMs(ms, label){
+  if(ms === B.texts.ms) return;
+  if(label) snapshotMs(label);
+  B.texts.ms = ms;
+  counts(); cacheGauge(); renderEpisodes(); renderVersions(); persist();
+}
+function renderVersions(){
+  var box = $('ver-list'); if(!box) return;
+  $('ver-count').textContent = B.versions.length ? '(남은 판 '+B.versions.length+'개)' : '';
+  if(!B.versions.length){ box.innerHTML = '<div class="hint">아직 남은 판이 없습니다.</div>'; return; }
+  var cur = B.texts.ms.length, html = '';
+  for(var i=B.versions.length-1;i>=0;i--){
+    var v = B.versions[i], d = v.ms.length - cur;
+    html += '<button class="item" data-ver="'+i+'"><span class="main"><b>'+esc(ymd(v.at))+' · '+esc(v.label)+'</b><small>'+fmt(v.ms.length)+'자 · 지금보다 '+(d===0?'같은 길이':(d>0?'+':'')+fmt(d)+'자')+'</small></span><span class="act hint" style="margin:0">이 판으로 ›</span></button>';
+  }
+  box.innerHTML = html;
+}
+$('ver-list').addEventListener('click', function(ev){
+  var el = ev.target.closest('[data-ver]'); if(!el) return;
+  var v = B.versions[parseInt(el.getAttribute('data-ver'),10)]; if(!v) return;
+  if(!confirm(ymd(v.at)+' 「'+v.label+'」 판('+fmt(v.ms.length)+'자)으로 돌아갈까요? 지금 원고도 판으로 남습니다.')) return;
+  setMs(v.ms, '되돌리기 전');
+  toast('그 판으로 돌아갔습니다');
+});
+
 /* ── 덧붙이기·되돌리기 ── */
 function appendResult(){
   var t = $('ta-result').value.trim();
   if(!t) return;
   lastAppend = { bookId:B.id, before:B.texts.ms };
-  B.texts.ms = (B.texts.ms.trim() ? B.texts.ms.replace(/\s+$/,'')+'\n\n' : '') + t;
+  setMs((B.texts.ms.trim() ? B.texts.ms.replace(/\s+$/,'')+'\n\n' : '') + t, '덧붙이기 전');
   if(B.histIdx>=0 && B.history[B.histIdx]) B.history[B.histIdx].text = t;   /* 결과 칸에서 고친 것도 보관 */
-  counts(); cacheGauge(); renderEpisodes(); persist();
+  if(B.texts.outline){ B.texts.outline = ''; $('ta-outline').value = ''; $('outline-box').style.display = 'none'; }
+  persist();
   $('btn-append').disabled = true;
+  if($('chk-bsug').checked && $('inp-key').value.trim()) suggestBible(t, lastEpTitle(t));
   $('undo-row').style.display = 'flex';
   toast('원고에 덧붙였습니다 ('+fmt(B.texts.ms.length)+'자)');
 }
 function undoAppend(){
   if(!lastAppend || lastAppend.bookId !== B.id) return;
-  B.texts.ms = lastAppend.before; lastAppend = null;
-  counts(); cacheGauge(); renderEpisodes(); persist();
+  var before = lastAppend.before; lastAppend = null;
+  setMs(before, '덧붙인 뒤(되돌리기 전)');
   $('undo-row').style.display = 'none'; $('btn-append').disabled = false;
   toast('덧붙이기를 되돌렸습니다');
 }
@@ -1356,7 +1619,33 @@ function splitEpisodes(ms){
   for(var i=0;i<heads.length;i++) eps.push({title:heads[i].title.slice(0,40), start:heads[i].at, end: i+1<heads.length ? heads[i+1].at : ms.length});
   return eps;
 }
+var reorderMode = false;
+var HEAD_NUM_RE = /^([ \t]*[#*]*[ \t]*(?:제[ \t]*)?)(\d{1,4})([ \t]*화)/;
+function epBlocks(){
+  var ms = B.texts.ms.replace(/\s+$/,'');
+  var eps = splitEpisodes(ms);
+  var pre = '', blocks = [];
+  eps.forEach(function(e){
+    var t = ms.slice(e.start, e.end).replace(/\s+$/,'');
+    if(e.title === '앞부분') pre = t; else blocks.push({ title:e.title, text:t });
+  });
+  return { pre:pre, blocks:blocks };
+}
+function joinBlocks(pre, blocks){
+  return (pre ? pre + '\n\n' : '') + blocks.map(function(b){ return b.text; }).join('\n\n');
+}
+function renderReorder(){
+  var o = epBlocks(), box = $('ep-list');
+  if(o.blocks.length < 2){ box.innerHTML = '<div class="state">"1화"처럼 제목이 붙은 화가 둘 이상 있어야 순서를 바꿀 수 있습니다.</div>'; return; }
+  box.innerHTML = o.blocks.map(function(b, i){
+    return '<div class="item" style="cursor:default"><span class="main"><b>'+esc(b.title)+'</b><small>'+fmt(b.text.length)+'자</small></span>'+
+      '<span class="mv"><button class="btn ghost" data-mv="'+i+'" data-d="-1" aria-label="'+esc(b.title)+' 위로"'+(i===0?' disabled':'')+'>▲</button>'+
+      '<button class="btn ghost" data-mv="'+i+'" data-d="1" aria-label="'+esc(b.title)+' 아래로"'+(i===o.blocks.length-1?' disabled':'')+'>▼</button></span></div>';
+  }).join('') + '<div class="btnrow"><button class="btn small" id="btn-renumber">번호 1화부터 다시 매기기</button></div>'+
+  '<div class="hint">위가 앞 화입니다. 시작할 때 원고를 한 판 남겨 두었으니 "원고 되돌리기"로 돌아갈 수 있습니다. 번호를 다시 매기면 바뀐 화는 요약을 다시 만듭니다.</div>';
+}
 function renderEpisodes(){
+  if(reorderMode){ renderReorder(); return; }
   var eps = splitEpisodes(B.texts.ms);
   var box = $('ep-list');
   if(!eps.length){ box.innerHTML = '<div class="state">원고가 비었습니다. 쓰기 탭에서 1화를 쓰거나, "글 붙여 넣기"로 넣으세요.</div>'; return; }
@@ -1367,6 +1656,34 @@ function renderEpisodes(){
   }).reverse().join('');
 }
 $('ep-list').addEventListener('click', function(ev){
+  if(reorderMode){
+    var mv = ev.target.closest('[data-mv]');
+    if(mv){
+      var i = parseInt(mv.getAttribute('data-mv'),10), d = parseInt(mv.getAttribute('data-d'),10);
+      var o = epBlocks(), j = i + d;
+      if(j < 0 || j >= o.blocks.length) return;
+      var t = o.blocks[i]; o.blocks[i] = o.blocks[j]; o.blocks[j] = t;
+      setMs(joinBlocks(o.pre, o.blocks), null);
+      var again = $('ep-list').querySelector('[data-mv="'+j+'"][data-d="'+d+'"]') || $('ep-list').querySelector('[data-mv="'+j+'"]');
+      if(again && !again.disabled) again.focus();
+      return;
+    }
+    if(ev.target.closest('#btn-renumber')){
+      var o2 = epBlocks(), n = 0, changed = 0;
+      o2.blocks.forEach(function(b){
+        if(HEAD_NUM_RE.test(b.text)){
+          n++;
+          var nt = b.text.replace(HEAD_NUM_RE, function(_, a, num, c){ return a + n + c; });
+          if(nt !== b.text){ changed++; b.text = nt; }
+        }
+      });
+      if(!changed){ toast('번호가 이미 차례대로입니다'); return; }
+      setMs(joinBlocks(o2.pre, o2.blocks), '번호 다시 매기기 전');
+      toast(changed+'개 화의 번호를 고쳤습니다');
+      return;
+    }
+    return;
+  }
   var el = ev.target.closest('[data-ep]'); if(!el) return;
   var eps = splitEpisodes(B.texts.ms), e = eps[parseInt(el.getAttribute('data-ep'),10)];
   if(!e) return;
@@ -1377,8 +1694,7 @@ $('ep-list').addEventListener('click', function(ev){
     function(nt){
       if(B.id !== bookId) return;
       var keepGap = /\n\s*$/.test(B.texts.ms.slice(start, end)) && !isLast ? '\n\n' : '';
-      B.texts.ms = B.texts.ms.slice(0, start) + nt.replace(/\s+$/,'') + keepGap + B.texts.ms.slice(end);
-      counts(); cacheGauge(); renderEpisodes(); persist();
+      setMs(B.texts.ms.slice(0, start) + nt.replace(/\s+$/,'') + keepGap + B.texts.ms.slice(end), e.title+' 고치기 전');
     });
 });
 
@@ -1391,6 +1707,7 @@ function openSheet(title, text, note, onSave){
   $('sheet-note').style.display = note ? '' : 'none';
   $('find-info').textContent = '';
   sheetSave = onSave;
+  partUndo['sheet-ta'] = null; $('sheet-part-undo').style.display = 'none';
   $('sheet').classList.add('on');
   document.body.style.overflow = 'hidden';
   sheetCount();
@@ -1656,7 +1973,7 @@ function toast(msg){
 
 /* ── 이벤트 ── */
 var deb = null;
-['ta-sys','ta-bible','ta-order','ta-sens'].forEach(function(id){
+['ta-sys','ta-bible','ta-order','ta-sens','ta-outline'].forEach(function(id){
   $(id).addEventListener('input', function(){
     syncFromInputs(); counts();
     clearTimeout(deb); deb = setTimeout(function(){ cacheGauge(); persist(); }, 350);
@@ -1670,22 +1987,29 @@ $('ta-result').addEventListener('input', function(){
     if(B.histIdx>=0 && B.history[B.histIdx]) { B.history[B.histIdx].text = $('ta-result').value; persist(); }
   }, 600);
 });
-['inp-key','chk-save','sel-model','sel-sensmodel','inp-maxtok','inp-temp','inp-target','chk-autoamount','sel-send','inp-tail','inp-keep','sel-think','sf-harassment','sf-hate','sf-explicit','sf-danger'].forEach(function(id){
+['inp-key','chk-save','sel-model','sel-sensmodel','inp-maxtok','inp-temp','inp-target','chk-autoamount','sel-send','inp-tail','inp-keep','chk-bsug','sel-think','sf-harassment','sf-hate','sf-explicit','sf-danger'].forEach(function(id){
   $(id).addEventListener('change', function(){ savePrefs(); cacheGauge(); updateQuota($('ta-result').value); });
 });
 var tabs = document.querySelectorAll('.tab');
 for(var ti=0;ti<tabs.length;ti++) tabs[ti].addEventListener('click', function(){ switchTab(this.getAttribute('data-tab')); });
 
 $('btn-write').addEventListener('click', function(){ runWrite(); });
+$('btn-outline').addEventListener('click', function(){ runWrite({outline:true}); });
+$('btn-outline-again').addEventListener('click', function(){ runWrite({outline:true}); });
+$('btn-outline-write').addEventListener('click', function(){ B.texts.outline = $('ta-outline').value; runWrite(); });
+$('btn-outline-clear').addEventListener('click', function(){ B.texts.outline = ''; $('ta-outline').value = ''; $('outline-box').style.display = 'none'; persist(); });
 $('btn-next').addEventListener('click', function(){
-  var nums = (B.texts.ms.match(/^[ \t]*[#*]*[ \t]*(?:제[ \t]*)?(\d{1,4})[ \t]*화/gm) || []).map(function(x){ return parseInt(x.replace(/\D+/g,''),10)||0; });
-  var n = nums.length ? Math.max.apply(null, nums) + 1 : 0;
-  var std = n ? '다음 화('+n+'화)를 써라. 첫 줄에 "'+n+'화. 제목"을 붙인다.' : '다음 화를 써라.';
+  var std = nextOrder();
   var o = B.texts.order.trim();
   if(o && !/^다음 화/.test(o) && !confirm('지시 칸을 "'+std+'"로 바꿔 쓸까요?\n(지금 지시를 그대로 쓰려면 취소하고 "이 지시로 쓰기")')) return;
   $('ta-order').value = std; B.texts.order = std; persist();
   runWrite();
 });
+function nextOrder(){
+  var nums = (B.texts.ms.match(/^[ \t]*[#*]*[ \t]*(?:제[ \t]*)?(\d{1,4})[ \t]*화/gm) || []).map(function(x){ return parseInt(x.replace(/\D+/g,''),10)||0; });
+  var n = nums.length ? Math.max.apply(null, nums) + 1 : 0;
+  return n ? '다음 화('+n+'화)를 써라. 첫 줄에 "'+n+'화. 제목"을 붙인다.' : '다음 화를 써라.';
+}
 $('btn-first').addEventListener('click', function(){
   if(!B.texts.bible.trim() && !confirm('설정집이 비어 있습니다. 그래도 1화를 쓸까요?')) return;
   var seed = B.texts.ms.trim() ? '원고에 적힌 첫 줄은 씨앗이다 — 그 문장에서 이야기를 연다. ' : '원고는 비어 있다 — 이야기의 처음을 직접 연다. ';
@@ -1719,7 +2043,7 @@ $('btn-diff').addEventListener('click', runDiff);
 $('btn-edit-ms').addEventListener('click', function(){
   var bookId = B.id;
   openSheet(B.title+' — 원고 전체', B.texts.ms, '끝에 덧붙이기만 하면 캐시가 삽니다. 중간을 고치면 다음 한 번은 값이 더 듭니다.', function(v){
-    if(B.id !== bookId) return; B.texts.ms = v; counts(); cacheGauge(); renderEpisodes(); persist();
+    if(B.id !== bookId) return; setMs(v, '전체 고치기 전');
   });
 });
 $('btn-edit-bible').addEventListener('click', function(){
@@ -1734,12 +2058,17 @@ $('btn-edit-sys').addEventListener('click', function(){
     if(B.id !== bookId) return; B.texts.sys = v; $('ta-sys').value = v; counts(); cacheGauge(); persist();
   });
 });
+$('btn-reorder').addEventListener('click', function(){
+  reorderMode = !reorderMode;
+  if(reorderMode){ snapshotMs('순서 바꾸기 전'); renderVersions(); persist(); }
+  this.textContent = reorderMode ? '순서 바꾸기 끝' : '화 순서 바꾸기';
+  renderEpisodes();
+});
 $('btn-insert').addEventListener('click', function(){ var b = $('insert-box'); b.style.display = b.style.display === 'none' ? '' : 'none'; });
 $('btn-insert-ms').addEventListener('click', function(){
   var t = $('ta-insert').value.trim(); if(!t) return;
-  lastAppend = { bookId:B.id, before:B.texts.ms };
-  B.texts.ms = (B.texts.ms.trim() ? B.texts.ms.replace(/\s+$/,'')+'\n\n' : '') + t;
-  $('ta-insert').value = ''; counts(); cacheGauge(); renderEpisodes(); persist(); toast('원고 맨 뒤에 넣었습니다');
+  setMs((B.texts.ms.trim() ? B.texts.ms.replace(/\s+$/,'')+'\n\n' : '') + t, '붙여 넣기 전');
+  $('ta-insert').value = ''; toast('원고 맨 뒤에 넣었습니다');
 });
 $('btn-insert-bible').addEventListener('click', function(){
   var t = $('ta-insert').value.trim(); if(!t) return;
