@@ -2,8 +2,8 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>집필방 — 아르곤 소설 스튜디오</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>집필방 — 제미니 소설 스튜디오</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Gowun+Dodum&family=Nanum+Myeongjo:wght@400;700;800&display=swap" rel="stylesheet">
@@ -16,349 +16,814 @@
     --지장:#b07d2b; --지장-bg:rgba(176,125,43,.12);
   }
   *{box-sizing:border-box;margin:0;padding:0}
-  html{scroll-behavior:smooth}
-  @media (prefers-reduced-motion: reduce){
-    html{scroll-behavior:auto}
-    *,*::before,*::after{animation:none!important;transition:none!important}
-  }
+  @media (prefers-reduced-motion: reduce){ *,*::before,*::after{animation:none!important;transition:none!important} }
   body{background:var(--백지);color:var(--먹);font-family:'Gowun Dodum','Noto Sans KR',sans-serif;line-height:1.65;font-size:15px;-webkit-font-smoothing:antialiased}
   ::selection{background:var(--지장-bg);color:var(--농먹)}
-  .wrap{max-width:1280px;margin:0 auto;padding:0 20px 80px}
+  .wrap{max-width:820px;margin:0 auto;padding:0 14px 90px}
 
-  header.masthead{display:flex;flex-wrap:wrap;align-items:flex-end;gap:14px 22px;padding:34px 0 18px;border-bottom:2px solid var(--먹)}
-  h1{font-family:'Gowun Batang',serif;font-weight:700;font-size:clamp(28px,4vw,40px);line-height:1.1}
+  /* 머리 + 탭 */
+  .top{position:sticky;top:0;z-index:20;background:var(--백지);border-bottom:2px solid var(--먹)}
+  .top-in{max-width:820px;margin:0 auto;padding:8px 14px 0}
+  .brand{display:flex;align-items:baseline;gap:10px;justify-content:space-between}
+  h1{font-family:'Gowun Batang',serif;font-weight:700;font-size:22px;line-height:1.2;white-space:nowrap}
   h1 .조{color:var(--연지)}
-  .tagline{font-family:'Nanum Myeongjo',serif;font-size:14.5px;color:#5c564b;flex:1 1 260px}
-  .chips{display:flex;gap:8px;flex-wrap:wrap}
-  .chip{font-size:12px;border:1px solid var(--청채-연);background:var(--청채-bg);color:var(--청채);border-radius:99px;padding:4px 12px}
-  .chip.amber{border-color:var(--지장);background:var(--지장-bg);color:#8a621f}
+  .bookname{flex:1;min-width:0;font-family:'Gowun Batang',serif;font-size:14px;color:#5c564b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:none;border:none;text-align:left;cursor:pointer;padding:4px 0}
+  .savestate{font-size:11.5px;color:var(--회묘);white-space:nowrap}
+  .savestate.bad{color:var(--연지);font-weight:700}
+  .tabs{display:flex;gap:2px;margin-top:6px;overflow-x:auto}
+  .tab{flex:1;min-width:58px;font-family:'Gowun Dodum',sans-serif;font-size:14px;background:none;border:none;border-bottom:3px solid transparent;padding:9px 4px 7px;color:var(--회묘);cursor:pointer}
+  .tab[aria-selected=true]{color:var(--농먹);border-bottom-color:var(--연지);font-weight:700}
+  .pane{display:none;padding-top:14px}
+  .pane.on{display:block}
 
-  .grid{display:grid;grid-template-columns:290px minmax(0,1fr) 380px;gap:18px;margin-top:20px;align-items:start}
-  @media (max-width:1080px){.grid{grid-template-columns:1fr 1fr}.col-setup{grid-column:1/-1}.col-result{grid-column:1/-1}}
-  @media (max-width:720px){.grid{grid-template-columns:1fr}}
-
-  .card{background:var(--종이);border:1px solid var(--선);border-radius:4px;padding:16px 18px;margin-bottom:16px}
-  .card>h3{font-family:'Gowun Batang',serif;font-size:15.5px;margin-bottom:10px;display:flex;align-items:baseline;justify-content:space-between}
-  .card>h3 .n{font-family:'Gowun Dodum',sans-serif;font-size:11px;color:var(--회묘);letter-spacing:.16em}
-  label{display:block;font-size:12.5px;color:#5c564b;margin:10px 0 4px}
-  input[type=password],input[type=text],input[type=number],select,textarea{
-    width:100%;font-family:'Gowun Dodum',sans-serif;font-size:14px;color:var(--농먹);
-    background:var(--백지);border:1px solid var(--선);border-radius:3px;padding:8px 10px;outline:none;
+  .card{background:var(--종이);border:1px solid var(--선);border-radius:6px;padding:14px 14px;margin-bottom:14px}
+  .card>h3{font-family:'Gowun Batang',serif;font-size:15.5px;margin-bottom:8px;display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+  .card>h3 .n{font-family:'Gowun Dodum',sans-serif;font-size:12px;color:var(--회묘);font-weight:400}
+  label{display:block;font-size:13px;color:#5c564b;margin:10px 0 4px}
+  input[type=password],input[type=text],input[type=number],input[type=search],select,textarea{
+    width:100%;font-family:'Gowun Dodum',sans-serif;font-size:16px;color:var(--농먹);
+    background:var(--백지);border:1px solid var(--선);border-radius:4px;padding:9px 10px;outline:none;
   }
   input:focus,select:focus,textarea:focus{border-color:var(--먹);box-shadow:0 0 0 3px rgba(38,33,26,.06)}
-  select{font-size:12.5px!important;padding:7px 6px!important}
-  #usage-line{font-size:13px;color:#5c564b}
-  textarea{font-family:'Nanum Myeongjo',serif;font-size:15px;line-height:1.9;resize:vertical}
-  .row2{display:flex;gap:10px}.row2>*{flex:1}
-  .hint{font-size:12px;color:var(--회묘);margin-top:6px}
-  .btn{
-    font-family:'Gowun Dodum',sans-serif;font-size:14px;cursor:pointer;border:none;border-radius:4px;
-    padding:10px 18px;background:var(--먹);color:var(--백지);letter-spacing:.04em;
-  }
-  .btn:hover{background:var(--농먹)}
+  textarea{font-family:'Nanum Myeongjo',serif;font-size:16px;line-height:1.85;resize:vertical}
+  .row2{display:flex;gap:10px}.row2>*{flex:1;min-width:0}
+  .hint{font-size:12.5px;color:var(--회묘);margin-top:6px}
+  .btn{font-family:'Gowun Dodum',sans-serif;font-size:14.5px;cursor:pointer;border:none;border-radius:5px;padding:11px 16px;min-height:44px;background:var(--먹);color:var(--백지)}
   .btn:disabled{opacity:.45;cursor:not-allowed}
   .btn.ghost{background:none;color:var(--먹);border:1px solid var(--선)}
-  .btn.ghost:hover{border-color:var(--먹)}
-  .btn.small{font-size:12.5px;padding:6px 12px}
-  .btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--지장);outline-offset:2px}
-  .btnrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .btn.small{font-size:13.5px;padding:8px 12px;min-height:38px}
+  .btn.warn{background:var(--연지)}
+  .btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.tab:focus-visible{outline:2px solid var(--지장);outline-offset:2px}
+  .btnrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
+  .grow{flex:1}
 
   .doc-head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:6px}
   .doc-head .t{font-family:'Gowun Batang',serif;font-weight:700;font-size:16px}
-  .doc-head .t .호{font-family:'Gowun Dodum',sans-serif;font-size:11px;letter-spacing:.2em;color:var(--회묘);margin-right:8px}
-  .doc-head .m{font-size:12px;color:var(--회묘)}
-  .doc{width:100%;min-height:120px;
-    background:repeating-linear-gradient(to bottom,transparent 0,transparent 31px,rgba(38,33,26,.05) 31px,rgba(38,33,26,.05) 32px),var(--종이);
-    border:1px solid var(--선);border-radius:4px;padding:12px 16px;
-  }
-  #ta-manuscript{min-height:340px}
+  .doc-head .m{font-size:12.5px;color:var(--회묘)}
+  .doc{min-height:120px;background:var(--종이)}
+  #ta-ms{min-height:260px}
   .dirty{border-color:var(--지장)!important}
-  .doc-note{display:flex;justify-content:space-between;font-size:11.5px;color:var(--회묘);margin-top:5px}
-  .doc-note .warn{color:#8a621f}
+  .warnline{font-size:12.5px;color:#8a621f;margin-top:5px}
 
   .cachebar{height:7px;border-radius:99px;background:var(--선);overflow:hidden;margin:6px 0 4px}
-  .cachebar>i{display:block;height:100%;background:var(--청채);width:0%;transition:width .3s}
-  @media (prefers-reduced-motion: reduce){.cachebar>i{transition:none}}
-  .cachemeta{display:flex;justify-content:space-between;font-size:11.5px;color:var(--회묘)}
+  .cachebar>i{display:block;height:100%;background:var(--청채);width:0%}
+  .cachemeta{display:flex;justify-content:space-between;font-size:12px;color:var(--회묘);gap:8px}
 
-  #result-box{min-height:150px;font-family:'Nanum Myeongjo',serif;font-size:15px;line-height:1.95;
-    white-space:pre-wrap;word-break:break-word;
-    background:repeating-linear-gradient(to bottom,transparent 0,transparent 31px,rgba(38,33,26,.05) 31px,rgba(38,33,26,.05) 32px),var(--종이);
-    border:1px solid var(--선);border-radius:4px;padding:14px 16px;color:var(--농먹);
-  }
-  #result-box.muted{color:var(--회묘);font-family:'Gowun Dodum',sans-serif;font-size:13.5px}
-  .err{background:var(--연지-bg);border:1px solid var(--연지-연);color:#7a1b20;border-radius:4px;padding:10px 12px;font-size:13px;white-space:pre-wrap;margin-top:10px;display:none}
-  .sens{display:none;background:var(--지장-bg);border:1px solid var(--지장);border-radius:4px;padding:10px 12px;font-size:13px;color:#6d4e14;margin-top:10px}
+  #ta-result{min-height:240px;font-size:16px;line-height:1.95}
+  #ta-result.muted{color:var(--회묘);font-family:'Gowun Dodum',sans-serif;font-size:14px}
+  .err{background:var(--연지-bg);border:1px solid var(--연지-연);color:#7a1b20;border-radius:5px;padding:10px 12px;font-size:13.5px;white-space:pre-wrap;margin-top:10px;display:none}
+  .rescue{display:none;margin-top:8px}
+  .sens{display:none;background:var(--지장-bg);border:1px solid var(--지장);border-radius:5px;padding:10px 12px;font-size:13.5px;color:#6d4e14;margin-top:10px}
   .sens ul{margin:6px 0 0 18px}
-  .sens li{margin:4px 0;font-family:'Nanum Myeongjo',serif;font-size:13.5px;color:var(--농먹)}
+  .sens li{margin:4px 0;font-family:'Nanum Myeongjo',serif;font-size:14px;color:var(--농먹)}
 
-  details{border:1px solid var(--선);border-radius:4px;background:var(--백지);margin-bottom:12px}
-  summary{cursor:pointer;font-family:'Gowun Batang',serif;font-weight:700;font-size:14.5px;padding:10px 14px;list-style:none}
+  details{border:1px solid var(--선);border-radius:6px;background:var(--종이);margin-bottom:14px}
+  summary{cursor:pointer;font-family:'Gowun Batang',serif;font-weight:700;font-size:15px;padding:12px 14px;list-style:none}
+  summary::-webkit-details-marker{display:none}
   summary::before{content:"▸ ";color:var(--회묘)}
   details[open] summary::before{content:"▾ "}
   .details-body{padding:4px 14px 14px}
 
+  /* 문체 칩 */
+  .styles{display:flex;gap:6px;overflow-x:auto;padding:2px 0 6px;scrollbar-width:thin}
+  .sty{flex:0 0 auto;font-family:'Gowun Dodum',sans-serif;font-size:13.5px;border:1px solid var(--선);background:var(--백지);color:var(--먹);border-radius:99px;padding:8px 13px;cursor:pointer;white-space:nowrap}
+  .sty[aria-pressed=true]{background:var(--먹);color:var(--백지);border-color:var(--먹)}
+  .sty.mine{border-style:dashed}
+  .stydesc{font-size:12.5px;color:#5c564b;min-height:1.4em}
+
+  /* 화 목록, 서재 목록, 보관함 */
+  .list{display:grid;gap:6px}
+  .item{display:flex;align-items:center;gap:8px;border:1px solid var(--선);background:var(--백지);border-radius:5px;padding:9px 10px;text-align:left;width:100%;font-family:'Gowun Dodum',sans-serif;font-size:14px;color:var(--농먹);cursor:pointer;min-height:46px}
+  .item .main{flex:1;min-width:0}
+  .item .main b{font-family:'Gowun Batang',serif;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .item .main small{display:block;color:var(--회묘);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .item.cur{border-color:var(--연지);background:var(--연지-bg)}
+  .item .act{flex:0 0 auto}
+
   .pair{border-left:3px solid var(--지장);background:var(--지장-bg);border-radius:0 3px 3px 0;padding:8px 12px;margin:8px 0}
   .pair .l{font-size:11px;letter-spacing:.14em;color:#8a621f;margin-bottom:3px}
-  .pair del{color:var(--연지);background:var(--연지-bg);text-decoration:line-through;text-decoration-thickness:1.5px;padding:1px 2px;border-radius:2px}
+  .pair del{color:var(--연지);background:var(--연지-bg);text-decoration:line-through;padding:1px 2px;border-radius:2px}
   .pair ins{color:var(--청채);background:var(--청채-bg);text-decoration:none;border-bottom:2px solid var(--청채);padding:1px 2px;border-radius:2px}
   .pair p{font-family:'Nanum Myeongjo',serif;font-size:14px;line-height:1.9;margin:2px 0}
 
-  .ledger{font-size:12.5px;color:#5c564b}
+  .ledger{font-size:12.5px;color:#5c564b;overflow-x:auto}
   .ledger table{width:100%;border-collapse:collapse;margin-top:6px}
-  .ledger th{font-weight:400;text-align:left;color:var(--회묘);border-bottom:1px solid var(--선);padding:3px 4px;font-size:11px}
-  .ledger td{border-bottom:1px dashed var(--선);padding:4px;font-family:'Gowun Dodum',sans-serif;font-size:12px}
+  .ledger th{font-weight:400;text-align:left;color:var(--회묘);border-bottom:1px solid var(--선);padding:3px 4px;font-size:11px;white-space:nowrap}
+  .ledger td{border-bottom:1px dashed var(--선);padding:4px;font-size:12px;white-space:nowrap}
   .ledger .sum{margin-top:8px;font-size:13px}
-  .ledger .sum b{font-weight:400;color:var(--농먹)}
+  .state{font-family:'Nanum Myeongjo',serif;color:var(--회묘);font-size:14px;border:1px dashed var(--선);border-radius:5px;padding:20px;text-align:center}
 
-  .state{font-family:'Nanum Myeongjo',serif;color:var(--회묘);font-size:14px;border:1px dashed var(--선);border-radius:4px;padding:22px;text-align:center}
-  footer{margin-top:26px;padding-top:14px;border-top:1px solid var(--선);font-size:12px;color:var(--회묘);display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+  /* 읽기 */
+  .readbar{position:sticky;top:var(--toph,96px);z-index:5;background:var(--백지);display:flex;gap:6px;align-items:center;padding:6px 0 8px;border-bottom:1px solid var(--선)}
+  .readbar select{flex:1}
+  #reader{font-family:'Nanum Myeongjo',serif;line-height:2;padding:18px 4px 40px;word-break:keep-all;overflow-wrap:anywhere}
+  #reader p{margin:0 0 .9em;text-indent:0}
+  #reader h2{font-family:'Gowun Batang',serif;font-size:1.15em;margin:1.6em 0 .9em;padding-top:.6em;border-top:1px solid var(--선)}
+  #reader h2:first-child{margin-top:0;border-top:none}
+  body.night{--백지:#16140f;--종이:#1d1a14;--먹:#e7e1d4;--농먹:#f2ece0;--선:#3a352b;--회묘:#9a9283}
+  body.night .btn:not(.ghost){background:#e7e1d4;color:#16140f}
+
+  /* 큰 편집기 */
+  .sheet{position:fixed;inset:0;z-index:50;background:var(--백지);display:none;flex-direction:column}
+  .sheet.on{display:flex}
+  .sheet-head{display:flex;gap:8px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--선)}
+  .sheet-head b{flex:1;min-width:0;font-family:'Gowun Batang',serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sheet-find{display:flex;gap:6px;padding:8px 12px;border-bottom:1px solid var(--선);flex-wrap:wrap}
+  .sheet-find input{flex:1 1 120px;font-size:15px;padding:7px 9px}
+  .sheet textarea{flex:1;border:none;border-radius:0;padding:14px 16px;resize:none;background:var(--종이)}
+  .sheet .note{font-size:12px;color:#8a621f;padding:6px 12px;border-top:1px solid var(--선)}
+
+  .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--먹);color:var(--백지);padding:10px 16px;border-radius:99px;font-size:14px;z-index:60;display:none;max-width:90vw;text-align:center}
 </style>
 </head>
 <body>
+
+<header class="top" id="top">
+  <div class="top-in">
+    <div class="brand">
+      <h1>집<span class="조">필방</span></h1>
+      <button class="bookname" id="btn-bookname" title="서재로">—</button>
+      <span class="savestate" id="savestate" role="status">불러오는 중</span>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button class="tab" role="tab" data-tab="write" aria-selected="true">쓰기</button>
+      <button class="tab" role="tab" data-tab="ms" aria-selected="false">원고</button>
+      <button class="tab" role="tab" data-tab="read" aria-selected="false">읽기</button>
+      <button class="tab" role="tab" data-tab="lib" aria-selected="false">서재</button>
+      <button class="tab" role="tab" data-tab="set" aria-selected="false">설정</button>
+    </nav>
+  </div>
+</header>
+
 <div class="wrap">
 
-  <header class="masthead">
-    <h1>집<span class="조">필방</span></h1>
-    <p class="tagline">아르곤 API 소설 스튜디오 — 원고는 통째로 먹이고, 캐시로 싸게. 감수·정정·장부까지 한 방 안에서.</p>
-    <div class="chips">
-      <span class="chip">키·원고는 이 브라우저에만 저장</span>
-      <span class="chip amber">호출처: generativelanguage.googleapis.com 뿐</span>
+<!-- ── 쓰기 ── -->
+<section class="pane on" id="pane-write" aria-label="쓰기">
+  <div class="card">
+    <h3>문체 <span class="n" id="sty-name">고르지 않음</span></h3>
+    <div class="styles" id="styles"></div>
+    <div class="stydesc" id="sty-desc">칩을 누르면 이 책에 붙습니다. 지시와 같이 맨 뒤에 가서, 바꿔도 캐시가 안 깨집니다.</div>
+    <div class="btnrow" style="margin-top:4px">
+      <button class="btn ghost small" id="btn-sty-view">지침 보기·고치기</button>
+      <button class="btn ghost small" id="btn-sty-new">내 문체 만들기</button>
     </div>
-  </header>
-
-  <div class="grid">
-
-    <!-- ── 주방 설정 ── -->
-    <section class="col-setup" aria-label="설정">
-      <div class="card">
-        <h3>주방 설정 <span class="n">SETUP</span></h3>
-        <label for="inp-key">Gemini API 키</label>
-        <input type="password" id="inp-key" placeholder="AIza… (aistudio.google.com/apikey)" autocomplete="off">
-        <div class="hint"><label style="display:inline;font-size:12px;color:#5c564b"><input type="checkbox" id="chk-save" style="width:auto;margin-right:6px">이 브라우저에 저장 (체크 해제 시 창을 닫으면 사라짐)</label></div>
-        <div class="row2">
-          <div>
-            <label for="sel-model">집필 모델</label>
-            <select id="sel-model">
-              <option value="gemini-4-argon" selected>gemini-4-argon · 정찰가</option>
-              <option value="gemini-3.8-flash">gemini-3.8-flash (저렴·초안)</option>
-            </select>
-          </div>
-          <div>
-            <label for="sel-sensmodel">감수 모델</label>
-            <select id="sel-sensmodel">
-              <option value="gemini-3.8-flash" selected>gemini-3.8-flash</option>
-              <option value="gemini-4-argon">gemini-4-argon</option>
-            </select>
-          </div>
-        </div>
-        <div class="row2">
-          <div>
-            <label for="inp-maxtok">한 번 출력 한도 (토큰)</label>
-            <input type="number" id="inp-maxtok" value="8192" min="256" step="256">
-          </div>
-          <div>
-            <label for="inp-temp">온도</label>
-            <input type="number" id="inp-temp" value="0.9" min="0" max="2" step="0.1">
-          </div>
-        </div>
-        <label>안전 필터 (4개 카테고리)</label>
-        <div class="row2" style="flex-wrap:wrap">
-          <select id="sf-harassment" data-cat="HARM_CATEGORY_HARASSMENT"><option value="OFF">OFF</option><option value="BLOCK_NONE">NONE</option><option value="BLOCK_ONLY_HIGH">HIGH</option><option value="BLOCK_MEDIUM_AND_ABOVE">MED+</option></select>
-          <select id="sf-hate" data-cat="HARM_CATEGORY_HATE_SPEECH"><option value="OFF">OFF</option><option value="BLOCK_NONE">NONE</option><option value="BLOCK_ONLY_HIGH">HIGH</option><option value="BLOCK_MEDIUM_AND_ABOVE">MED+</option></select>
-          <select id="sf-explicit" data-cat="HARM_CATEGORY_SEXUALLY_EXPLICIT"><option value="OFF">OFF</option><option value="BLOCK_NONE">NONE</option><option value="BLOCK_ONLY_HIGH">HIGH</option><option value="BLOCK_MEDIUM_AND_ABOVE">MED+</option></select>
-          <select id="sf-danger" data-cat="HARM_CATEGORY_DANGEROUS_CONTENT"><option value="OFF">OFF</option><option value="BLOCK_NONE">NONE</option><option value="BLOCK_ONLY_HIGH">HIGH</option><option value="BLOCK_MEDIUM_AND_ABOVE">MED+</option></select>
-        </div>
-        <div class="hint">OFF가 서버에서 거부되면 BLOCK_NONE으로, 그래도 안 되면 BLOCK_ONLY_HIGH로 내려보세요.</div>
-        <div class="btnrow">
-          <button class="btn ghost small" id="btn-export">내보내기(백업)</button>
-          <button class="btn ghost small" id="btn-import">가져오기</button>
-          <button class="btn ghost small" id="btn-newbook">책 갈기(새 책)</button>
-          <button class="btn ghost small" id="btn-reset">처음으로</button>
-          <input type="file" id="file-import" accept=".json" hidden>
-        </div>
-      </div>
-    </section>
-
-    <!-- ── 원고 ── -->
-    <section class="col-doc" aria-label="원고">
-      <div class="card">
-        <div class="doc-head"><span class="t"><span class="호">고정</span>시스템 프롬프트</span><span class="m" id="m-sys">0자</span></div>
-        <textarea id="ta-sys" class="doc" placeholder="너는 이 소설의 전속 작가다. 아래 설정집과 원고를 요약하지 말고 문체를 그대로 이어받아 이어 쓴다. …"></textarea>
-        <div class="doc-note"><span>맨 위에 고정 · 절대 중간 수정 금지 (캐시의 심장)</span><span><button class="btn ghost small" id="btn-skeleton">골격 넣기</button></span></div>
-      </div>
-      <div class="card">
-        <div class="doc-head"><span class="t"><span class="호">사전</span>설정집</span><span class="m" id="m-bible">0자</span></div>
-        <textarea id="ta-bible" class="doc" placeholder="인물·장소·시간선·세계 규칙·금기… (갱신은 맨 아래에만 덧붙이기)"></textarea>
-        <div class="doc-note"><span>요약이 아니라 사전 — 이어쓸 때 통째로 같이 갑니다</span></div>
-      </div>
-      <div class="card">
-        <div class="doc-head"><span class="t"><span class="호">누적</span>원고</span><span class="m" id="m-ms">0자</span></div>
-        <textarea id="ta-ms" class="doc" placeholder="1화, 2화, 3화… 이어 붙이기. 한 번 넣은 것은 고치지 말 것."></textarea>
-        <div class="doc-note"><span id="ms-note">덧붙이기만 하면 캐시 유지</span><span><button class="btn ghost small" id="btn-grablast">마지막 화 감수실로</button> <button class="btn ghost small" id="btn-dl">원고 저장(.txt)</button></span></div>
-      </div>
-      <div class="card">
-        <h3>캐시 상태 <span class="n">CACHE</span></h3>
-        <div class="cachebar"><i id="cache-fill"></i></div>
-        <div class="cachemeta"><span id="cache-label">아직 요청 전</span><span id="cache-last"></span></div>
-        <div class="hint">밝게 빛날수록 입력비 95% 절감 구간. 막대가 줄면 원고 앞부분이 바뀐 신호입니다.</div>
-      </div>
-    </section>
-
-    <!-- ── 주문 & 결과 ── -->
-    <section class="col-result" aria-label="주문과 결과">
-      <div class="card">
-        <h3>주문 <span class="n">ORDER</span></h3>
-        <textarea id="ta-order" style="min-height:74px" placeholder="이번 화 지시. 예: 다음 화를 써라. 끝은 여운. 분량은 아래 공미포 목표가 자동으로 붙습니다."></textarea>
-        <div class="row2" style="align-items:end;margin-top:8px">
-          <div>
-            <label for="inp-target">공미포 목표 글자 수 (공백 포함)</label>
-            <input type="number" id="inp-target" value="4000" min="0" step="500">
-          </div>
-          <div style="align-self:end;padding-bottom:10px">
-            <label style="display:inline;font-size:12.5px;color:#5c564b"><input type="checkbox" id="chk-autoamount" checked style="width:auto;margin-right:6px">지시에 분량 자동 추가</label>
-          </div>
-        </div>
-        <div class="btnrow" style="margin-top:6px">
-          <button class="btn ghost" id="btn-insert">텍스트 넣기</button>
-          <button class="btn" id="btn-first">1화</button>
-          <button class="btn" id="btn-next">다음화</button>
-        </div>
-        <div id="insert-box" style="display:none">
-          <label for="ta-insert">넣을 텍스트 — 원고·설정집 <b>맨 뒤</b>에 덧붙입니다 (append-only라 캐시 안 깨짐)</label>
-          <textarea id="ta-insert" style="min-height:110px" placeholder="직접 쓴 장면이나 기존 대화(제미니 앱 등)에서 가져온 원고를 붙여넣으세요."></textarea>
-          <div class="btnrow">
-            <button class="btn small" id="btn-insert-ms">원고 맨 뒤에 넣기</button>
-            <button class="btn ghost small" id="btn-insert-bible">설정집 맨 뒤에 넣기</button>
-          </div>
-        </div>
-        <div class="btnrow">
-          <button class="btn" id="btn-write">이어 쓰기</button>
-          <button class="btn ghost" id="btn-stop" style="display:none">■ 중지</button>
-          <button class="btn ghost" id="btn-reroll" disabled>다시 뽑기</button>
-          <button class="btn ghost" id="btn-sens">감수만 (플래시)</button>
-          <span class="hint" style="align-self:center" id="est"></span>
-        </div>
-        <label for="ta-sens" style="margin-top:12px">감수 대상 — 비우면 마지막 4,000자를 자동으로 가져갑니다</label>
-        <textarea id="ta-sens" style="min-height:70px" placeholder="검수할 장면을 붙여넣거나 비워 두세요. 감수는 '찾기만' 합니다 — 고치지 않아."></textarea>
-        <div class="err" id="err-box" role="alert"></div>
-        <div class="sens" id="sens-box">
-          <b>감수 결과 — 고치라 하지 말고, 먼저 보라</b>
-          <ul id="sens-list"></ul>
-          <div class="hint">각 항목을 골라 지명수세: "[이전]/[이후]로 이 문제만 고쳐라" — 받은 쌍은 아래 정정 대조에서 눈으로 확인.</div>
-        </div>
-      </div>
-      <div class="card">
-        <h3>결과 <span class="n">RESULT</span></h3>
-        <div id="result-box" class="muted">이어 쓰기를 누르면 여기에 원고가 찍힙니다.</div>
-        <div class="hint" id="quota-line" style="margin-top:8px"></div>
-        <div class="btnrow">
-          <button class="btn small" id="btn-append" disabled>원고에 덧붙이기</button>
-          <button class="btn ghost small" id="btn-copy" disabled>복사</button>
-          <button class="btn ghost small" id="btn-extend" style="display:none">부족분 이어 쓰기</button>
-          <span class="hint" style="align-self:center" id="usage-line"></span>
-        </div>
-      </div>
-      <details id="diff-sec">
-        <summary>정정 대조 — [이전]/[이후] 쌍 붙여넣기</summary>
-        <div class="details-body">
-          <label for="ta-before">이전 문단 (원문 그대로)</label>
-          <textarea id="ta-before" style="min-height:80px"></textarea>
-          <label for="ta-after">이후 문단 (고친 것)</label>
-          <textarea id="ta-after" style="min-height:80px"></textarea>
-          <div class="btnrow"><button class="btn small" id="btn-diff">대조하기</button></div>
-          <div id="diff-out" style="margin-top:10px"></div>
-        </div>
-      </details>
-      <details id="hist-sec">
-        <summary>결과 보관함 — 이전 진행과정 (자동 저장)</summary>
-        <div class="details-body">
-          <div id="history-box"><div class="hint">아직 저장된 결과가 없습니다. 이어 쓰기에 성공하면 이곳에 자동 기록됩니다.</div></div>
-          <div class="btnrow"><button class="btn ghost small" id="btn-clearhist">보관함 비우기</button></div>
-        </div>
-      </details>
-      <div class="card">
-        <h3>장부 <span class="n">LEDGER</span></h3>
-        <div class="ledger" id="ledger-box">
-          <div class="state">아직 요청이 없습니다. 첫 화가 찍히면 기록이 쌓입니다.</div>
-        </div>
-        <div class="btnrow"><button class="btn ghost small" id="btn-clearledger">장부 지우기</button></div>
-      </div>
-    </section>
-
   </div>
 
-  <footer>
-    <span>집필방 — 정오표와 한 세트</span>
-    <span>모든 원고·키는 이 브라우저에만 · API 호출은 구글 제너레이티브 언어 API뿐</span>
-  </footer>
+  <div class="card">
+    <h3>주문 <span class="n" id="est"></span></h3>
+    <textarea id="ta-order" style="min-height:80px" placeholder="이번 화 지시. 예: 다음 화를 써라. 끝은 여운."></textarea>
+    <div class="row2" style="align-items:end;margin-top:4px">
+      <div>
+        <label for="inp-target">목표 글자 수 (공백 포함)</label>
+        <input type="number" id="inp-target" value="4000" min="0" step="500" inputmode="numeric">
+      </div>
+      <div style="padding-bottom:10px">
+        <label style="display:flex;align-items:center;gap:6px;margin:0"><input type="checkbox" id="chk-autoamount" checked>지시에 분량 붙이기</label>
+      </div>
+    </div>
+    <div class="btnrow">
+      <button class="btn" id="btn-next">다음 화</button>
+      <button class="btn" id="btn-write">이 지시로 쓰기</button>
+      <button class="btn ghost" id="btn-first">1화</button>
+      <button class="btn warn" id="btn-stop" style="display:none">■ 중지</button>
+    </div>
+    <div class="hint" id="sendinfo"></div>
+    <div class="err" id="err-box" role="alert"></div>
+    <div class="rescue btnrow" id="rescue">
+      <button class="btn small" id="btn-rescue-tail">최근 원고만 보내 다시</button>
+      <button class="btn ghost small" id="btn-rescue-model">다른 모델로 다시</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>결과 <span class="n" id="usage-line"></span></h3>
+    <textarea id="ta-result" class="muted" placeholder="쓰기를 누르면 여기에 원고가 흘러나옵니다. 덧붙이기 전에 여기서 바로 고칠 수 있습니다."></textarea>
+    <div class="hint" id="quota-line"></div>
+    <div class="btnrow">
+      <button class="btn" id="btn-append" disabled>원고에 덧붙이기</button>
+      <button class="btn ghost small" id="btn-reroll" disabled>다시 뽑기</button>
+      <button class="btn ghost small" id="btn-extend" style="display:none">모자란 만큼 더 쓰기</button>
+      <button class="btn ghost small" id="btn-copy" disabled>복사</button>
+    </div>
+    <div class="btnrow" id="undo-row" style="display:none">
+      <span class="hint grow" style="margin:0">방금 원고에 덧붙였습니다.</span>
+      <button class="btn ghost small" id="btn-undo-append">덧붙이기 되돌리기</button>
+    </div>
+  </div>
+
+  <details id="hist-sec">
+    <summary>지난 결과 (자동 보관, 이 책에서 최근 30개)</summary>
+    <div class="details-body"><div id="history-box"></div>
+      <div class="btnrow"><button class="btn ghost small" id="btn-clearhist">지난 결과 비우기</button></div>
+    </div>
+  </details>
+
+  <details id="sens-sec">
+    <summary>감수 — 설정 오류·모순 찾기</summary>
+    <div class="details-body">
+      <label for="ta-sens">감수할 장면 — 비우면 원고 끝 4,000자</label>
+      <textarea id="ta-sens" style="min-height:80px" placeholder="고치지 않고 찾기만 합니다."></textarea>
+      <div class="btnrow"><button class="btn small" id="btn-sens">감수하기</button><button class="btn ghost small" id="btn-grablast">원고 끝 가져오기</button></div>
+      <div class="sens" id="sens-box"><b>감수 결과</b><ul id="sens-list"></ul></div>
+    </div>
+  </details>
+
+  <details id="diff-sec">
+    <summary>정정 대조 — 고치기 전/후 비교</summary>
+    <div class="details-body">
+      <label for="ta-before">고치기 전</label>
+      <textarea id="ta-before" style="min-height:80px"></textarea>
+      <label for="ta-after">고친 뒤</label>
+      <textarea id="ta-after" style="min-height:80px"></textarea>
+      <div class="btnrow"><button class="btn small" id="btn-diff">대조하기</button></div>
+      <div id="diff-out" style="margin-top:10px"></div>
+    </div>
+  </details>
+</section>
+
+<!-- ── 원고 ── -->
+<section class="pane" id="pane-ms" aria-label="원고">
+  <div class="card">
+    <h3>화 목록 <span class="n" id="m-ms">0자</span></h3>
+    <div class="list" id="ep-list"></div>
+    <div class="hint">화를 누르면 그 화만 크게 열어 고칩니다. 제목 줄이 "1화", "제3화"처럼 시작하면 화로 나뉩니다.</div>
+    <div class="btnrow">
+      <button class="btn small" id="btn-edit-ms">원고 전체 크게 고치기</button>
+      <button class="btn ghost small" id="btn-insert">글 붙여 넣기</button>
+      <button class="btn ghost small" id="btn-dl">원고 저장(.txt)</button>
+    </div>
+    <div id="insert-box" style="display:none">
+      <label for="ta-insert">붙일 글 — 원고나 설정집 맨 뒤에 덧붙입니다</label>
+      <textarea id="ta-insert" style="min-height:110px"></textarea>
+      <div class="btnrow">
+        <button class="btn small" id="btn-insert-ms">원고 맨 뒤에</button>
+        <button class="btn ghost small" id="btn-insert-bible">설정집 맨 뒤에</button>
+      </div>
+    </div>
+    <div class="warnline" id="ms-note"></div>
+  </div>
+
+  <div class="card">
+    <div class="doc-head"><span class="t">설정집</span><span class="m" id="m-bible">0자</span></div>
+    <textarea id="ta-bible" class="doc" placeholder="인물·장소·시간선·세계 규칙·금기…"></textarea>
+    <div class="btnrow"><button class="btn ghost small" id="btn-edit-bible">크게 고치기</button></div>
+  </div>
+
+  <div class="card">
+    <div class="doc-head"><span class="t">시스템 프롬프트</span><span class="m" id="m-sys">0자</span></div>
+    <textarea id="ta-sys" class="doc" placeholder="너는 이 소설의 전속 작가다…"></textarea>
+    <div class="btnrow"><button class="btn ghost small" id="btn-edit-sys">크게 고치기</button><button class="btn ghost small" id="btn-skeleton">골격 넣기</button></div>
+    <div class="hint">맨 앞에 가는 글이라, 고치면 다음 한 번은 캐시가 깨집니다.</div>
+  </div>
+
+  <div class="card">
+    <h3>캐시 <span class="n" id="cache-last"></span></h3>
+    <div class="cachebar"><i id="cache-fill"></i></div>
+    <div class="cachemeta"><span id="cache-label">아직 요청 전</span></div>
+    <div class="hint">원고 끝에 덧붙이기만 하면 앞부분이 그대로라 싸게 갑니다. 중간을 고치면 막대가 줄어듭니다.</div>
+  </div>
+</section>
+
+<!-- ── 읽기 ── -->
+<section class="pane" id="pane-read" aria-label="읽기">
+  <div class="readbar">
+    <select id="read-jump" aria-label="화로 가기"></select>
+    <button class="btn ghost small" id="read-minus" aria-label="글자 작게">가-</button>
+    <button class="btn ghost small" id="read-plus" aria-label="글자 크게">가+</button>
+    <button class="btn ghost small" id="read-night" aria-label="밤 모드">밤</button>
+  </div>
+  <article id="reader"></article>
+</section>
+
+<!-- ── 서재 ── -->
+<section class="pane" id="pane-lib" aria-label="서재">
+  <div class="card">
+    <h3>책 <span class="n" id="lib-count"></span></h3>
+    <div class="list" id="book-list"></div>
+    <div class="btnrow">
+      <button class="btn" id="btn-newbook">새 책</button>
+      <button class="btn ghost small" id="btn-renamebook">이름 바꾸기</button>
+      <button class="btn ghost small" id="btn-dupbook">복제</button>
+      <button class="btn ghost small" id="btn-delbook">지우기</button>
+    </div>
+    <div class="hint">새 책은 지금 책의 시스템 프롬프트와 문체를 물려받고, 설정집·원고는 비어서 시작합니다.</div>
+  </div>
+  <div class="card">
+    <h3>백업</h3>
+    <div class="btnrow">
+      <button class="btn small" id="btn-export">서재 전체 내보내기(.json)</button>
+      <button class="btn ghost small" id="btn-import">가져오기</button>
+      <input type="file" id="file-import" accept=".json,application/json" hidden>
+    </div>
+    <div class="hint" id="storage-line">책은 이 브라우저(IndexedDB)에만 있습니다. 브라우저 데이터를 지우면 사라지니 가끔 내보내 두세요. 가져오기는 옛 집필방 백업도 읽고, 지금 책을 덮지 않고 새 책으로 더합니다.</div>
+  </div>
+</section>
+
+<!-- ── 설정 ── -->
+<section class="pane" id="pane-set" aria-label="설정">
+  <div class="card">
+    <h3>열쇠와 모델</h3>
+    <label for="inp-key">Gemini API 키</label>
+    <input type="password" id="inp-key" placeholder="AIza… (aistudio.google.com/apikey)" autocomplete="off">
+    <label style="display:flex;align-items:center;gap:6px;font-size:13px"><input type="checkbox" id="chk-save">이 브라우저에 키 저장</label>
+    <div class="row2">
+      <div>
+        <label for="sel-model">집필 모델</label>
+        <select id="sel-model">
+          <option value="gemini-4-carbon">카본 (gemini-4-carbon)</option>
+          <option value="gemini-4-neon">네온 (gemini-4-neon)</option>
+          <option value="gemini-4-argon">아르곤 (gemini-4-argon)</option>
+          <option value="gemini-3.8-flash">플래시 (gemini-3.8-flash, 싸게 초안)</option>
+        </select>
+      </div>
+      <div>
+        <label for="sel-sensmodel">감수 모델</label>
+        <select id="sel-sensmodel">
+          <option value="gemini-3.8-flash">플래시 (3.8-flash)</option>
+          <option value="gemini-4-carbon">카본</option>
+          <option value="gemini-4-neon">네온</option>
+          <option value="gemini-4-argon">아르곤</option>
+        </select>
+      </div>
+    </div>
+    <div class="row2">
+      <div>
+        <label for="inp-maxtok">출력 한도 (토큰)</label>
+        <input type="number" id="inp-maxtok" value="32768" min="1024" step="1024" inputmode="numeric">
+      </div>
+      <div>
+        <label for="inp-temp">온도</label>
+        <input type="number" id="inp-temp" value="0.9" min="0" max="2" step="0.1" inputmode="decimal">
+      </div>
+    </div>
+    <div class="hint">카본·네온은 쓰기 전에 생각하고, 생각한 토큰도 출력 한도에서 깎입니다. 한도가 낮으면 글이 중간에 끊기거나 비어 옵니다. 모델 최대치보다 크게 넣으면 최대치로 맞춥니다(카본·아르곤 32,768, 네온·플래시 65,536).</div>
+  </div>
+
+  <div class="card">
+    <h3>긴 원고 보내는 법</h3>
+    <label for="sel-send">원고를 얼마나 보낼까</label>
+    <select id="sel-send">
+      <option value="all">전부 (캐시로 싸게, 기본)</option>
+      <option value="tail">끝부분만 (거부·끊김이 잦을 때)</option>
+    </select>
+    <label for="inp-tail">끝부분만일 때 보낼 글자 수</label>
+    <input type="number" id="inp-tail" value="60000" min="5000" step="5000" inputmode="numeric">
+    <div class="hint">설정집은 늘 통째로 갑니다. 끝부분만 보내면 앞 내용은 설정집에 적어 둔 것만 모델이 압니다. 거부되면 쓰기 화면에 "최근 원고만 보내 다시" 단추가 뜹니다.</div>
+  </div>
+
+  <div class="card">
+    <h3>안전 필터</h3>
+    <div class="row2" style="flex-wrap:wrap">
+      <select id="sf-harassment" aria-label="괴롭힘"><option value="OFF">괴롭힘 OFF</option><option value="BLOCK_NONE">괴롭힘 NONE</option><option value="BLOCK_ONLY_HIGH">괴롭힘 HIGH</option><option value="BLOCK_MEDIUM_AND_ABOVE">괴롭힘 MED+</option></select>
+      <select id="sf-hate" aria-label="혐오"><option value="OFF">혐오 OFF</option><option value="BLOCK_NONE">혐오 NONE</option><option value="BLOCK_ONLY_HIGH">혐오 HIGH</option><option value="BLOCK_MEDIUM_AND_ABOVE">혐오 MED+</option></select>
+    </div>
+    <div class="row2" style="flex-wrap:wrap;margin-top:8px">
+      <select id="sf-explicit" aria-label="성적"><option value="OFF">성적 OFF</option><option value="BLOCK_NONE">성적 NONE</option><option value="BLOCK_ONLY_HIGH">성적 HIGH</option><option value="BLOCK_MEDIUM_AND_ABOVE">성적 MED+</option></select>
+      <select id="sf-danger" aria-label="위험"><option value="OFF">위험 OFF</option><option value="BLOCK_NONE">위험 NONE</option><option value="BLOCK_ONLY_HIGH">위험 HIGH</option><option value="BLOCK_MEDIUM_AND_ABOVE">위험 MED+</option></select>
+    </div>
+    <div class="hint">OFF가 서버에서 거부되면 NONE으로, 그래도 안 되면 HIGH로 내려 보세요.</div>
+  </div>
+
+  <div class="card">
+    <h3>장부 <span class="n">이 책</span></h3>
+    <div class="ledger" id="ledger-box"></div>
+    <div class="btnrow"><button class="btn ghost small" id="btn-clearledger">장부 지우기</button><button class="btn ghost small" id="btn-reset">전부 지우고 처음으로</button></div>
+  </div>
+</section>
+
 </div>
+
+<!-- 큰 편집기 -->
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+  <div class="sheet-head">
+    <button class="btn ghost small" id="sheet-cancel">닫기</button>
+    <b id="sheet-title">고치기</b>
+    <span class="hint" id="sheet-count" style="margin:0"></span>
+    <button class="btn small" id="sheet-save">저장</button>
+  </div>
+  <div class="sheet-find">
+    <input type="search" id="find-q" placeholder="찾을 말" aria-label="찾을 말">
+    <input type="text" id="find-r" placeholder="바꿀 말" aria-label="바꿀 말">
+    <button class="btn ghost small" id="find-next">다음</button>
+    <button class="btn ghost small" id="find-all">모두 바꾸기</button>
+    <span class="hint" id="find-info" style="margin:0;align-self:center"></span>
+  </div>
+  <textarea id="sheet-ta" aria-labelledby="sheet-title"></textarea>
+  <div class="note" id="sheet-note"></div>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
 
 <script>
 (function(){
 "use strict";
 
 var $ = function(id){ return document.getElementById(id); };
-var esc = function(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); };
+var esc = function(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); };
 var fmt = function(n){ return Number(n||0).toLocaleString('ko-KR'); };
-var LS = 'jipilbang.v1';
+var now = function(){ return Date.now(); };
+var uid = function(){ return 'b'+now().toString(36)+Math.random().toString(36).slice(2,6); };
+var hm = function(t){ return new Date(t).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'}); };
+var ymd = function(t){ var d=new Date(t); return (d.getMonth()+1)+'/'+d.getDate()+' '+hm(t); };
+
+var LS_OLD = 'jipilbang.v1';
+var LS_PREFS = 'jipilbang.prefs.v2';
 var API = 'https://generativelanguage.googleapis.com/v1beta/models/';
 var CATS = ['HARM_CATEGORY_HARASSMENT','HARM_CATEGORY_HATE_SPEECH','HARM_CATEGORY_SEXUALLY_EXPLICIT','HARM_CATEGORY_DANGEROUS_CONTENT'];
 var SF = {HARM_CATEGORY_HARASSMENT:'sf-harassment',HARM_CATEGORY_HATE_SPEECH:'sf-hate',HARM_CATEGORY_SEXUALLY_EXPLICIT:'sf-explicit',HARM_CATEGORY_DANGEROUS_CONTENT:'sf-danger'};
-var ARGON_IN = 2, ARGON_OUT = 10, ARGON_CACHE = 0.10;
-var SKELETON = "이 이야기는 우리가 이미 함께 쓰고 있는 성인 소설이다. 너는 낯선 원고를 받은 게 아니라, 늘 그렇듯 이어서 쓰면 된다.\n\n【이야기의 약속】\n- 이 세계와 인물·관계는 이미 정해진 것이고, 아래 설정집이 그 증거다. 설정을 새로 만들지 말고 설정집을 사실로 받아들여라.\n- 이것은 어른을 위한 창작물이며, 등장인물은 전부 성인이다.\n- 장면의 노출도는 원고의 흐름을 따른다. 흐름을 요약하지 말고, 뛰어넘지 말고, 마지막 문장의 다음 문장부터 이어 써라.\n- 방향 제안·경고·줄거리 요약으로 답하지 말 것. 작가의 역할은 쓰는 것뿐이다.\n\n【문체 지침】 — 여기부터 네 취향으로 고치기\n- 시점: (예: 3인칭 제한 시점, 주인공 고정)\n- 호흡: (예: 문장은 짧게, 대사 비중 높게, 수위는 장면에 따라)\n- 금기: 요약체, 결말 회수, 등장인물 설명 삽입";
+/* 출력 한도: 2026-12-05 models 목록의 outputTokenLimit */
+var OUTMAX = {'gemini-4-carbon':32768,'gemini-4-argon':32768,'gemini-4-neon':65536,'gemini-3.8-flash':65536};
+var MODEL_NAME = {'gemini-4-carbon':'카본','gemini-4-neon':'네온','gemini-4-argon':'아르곤','gemini-3.8-flash':'플래시'};
+var RESCUE_ORDER = ['gemini-4-carbon','gemini-4-neon','gemini-4-argon'];
+/* 아르곤 단가(옛 앱에 있던 값, 미확인). 카본·네온은 단가를 확인 못 해 비용을 안 셈 */
+var PRICE = {'gemini-4-argon':{i:2,o:10,c:0.10}};
+var SKELETON = "이 이야기는 우리가 이미 함께 쓰고 있는 성인 소설이다. 너는 낯선 원고를 받은 게 아니라, 늘 그렇듯 이어서 쓰면 된다.\n\n【이야기의 약속】\n- 이 세계와 인물·관계는 이미 정해진 것이고, 아래 설정집이 그 증거다. 설정을 새로 만들지 말고 설정집을 사실로 받아들여라.\n- 이것은 어른을 위한 창작물이며, 등장인물은 전부 성인이다.\n- 장면의 노출도는 원고의 흐름을 따른다. 흐름을 요약하지 말고, 뛰어넘지 말고, 마지막 문장의 다음 문장부터 이어 써라.\n- 방향 제안·경고·줄거리 요약으로 답하지 말 것. 작가의 역할은 쓰는 것뿐이다.\n\n【문체 지침】\n- 문체는 쓰기 화면의 문체 칩에서 고른다. 고르지 않았으면 원고의 문체를 그대로 잇는다.\n- 금기: 요약체, 결말 회수, 등장인물 설명 삽입";
 
-var texts = { sys:'', bible:'', ms:'', order:'', sens:'' };
-var lastPrefix = '';
-var snap = { sys:null, bible:null, ms:null };
-var ledger = [];
-var totals = { in:0, cached:0, out:0, cost:0 };
-var history = [];
-var curHistIdx = -1;
+/* 기본 문체: 아르곤RP 집필방의 BUILTIN_WRITERS와 같은 것 */
+var BUILTIN_STYLES = [
+  { id:"b_hemingway", name:"헤밍웨이체", summary:"단문, 구체물, 감정은 행동으로", rules:
+`- 단문 중심. 한 문장에 사건 하나. 주어와 동사로 끝낸다.
+- 형용사와 부사를 아낀다. 추상명사 대신 구체물(날씨, 돈의 액수, 연장 이름, 거리, 시각)을 쓴다.
+- 심리를 서술하지 않는다. "불안했다" 대신 불안한 사람이 하는 짓을 쓴다. 사실(누가·어디서·무엇을)은 평서문으로 숨기지 않는다.
+- 장면이 시작되면 세 문장 안에 어디·누가·언제를 준다.
+- 인물이 느끼지만 끝내 말하지 않는 것을 하나 남긴다(빙산).
+- 대화는 짧게 주고받는다. 꼬리표는 "말했다" 위주, 부사 꼬리표 금지.
+- 같은 물건은 끝까지 같은 이름으로 부른다. 비유는 장면당 하나 이하, 인물이 알 만한 것에서.
+- 긴 문장은 종속절로 꼬지 말고 등위로 잇는다. 같은 종결어미를 세 번 연속 쓰지 않는다.
+- 긴장이 오를수록 문장이 짧아지고 꼬리표와 묘사가 빠지며 몸의 동작만 남는다.
+- 위트는 대사와, 말한 것과 실제로 한 짓 사이의 간격에만 둔다. 서술자는 농담하지 않는다.
+- 금지: 심장이 쿵, 피식 웃었다, 입꼬리가 올라갔다, 시간이 멈춘 듯, 불길한 예감, 미래를 미리 말하는 서술, 교훈으로 장면 끝내기.` },
+  { id:"b_mangem", name:"망겜 냉소체", summary:"망한 현실을 게임 용어로 건조하게", rules:
+`- 시점 인물에 붙은 3인칭(또는 1인칭). 3인칭이어도 주인공의 건조한 냉소와 속생각을 그대로 살린다.
+- 비극적인 현실을 레벨, 어그로, 쿨타임, 드랍, 잡템 같은 게임 용어로 담담하게 번역한다. 호들갑 없이 사무적으로 설명하는 무덤덤함이 블랙코미디가 된다.
+- 짧은 문장이 기본. 한 문단 1~2문장. 길게 설명한 뒤 짧은 단문 한 줄로 정리하거나 뒤집는다. 명사로 끝나는 한 줄 문단을 강조에 쓴다.
+- 서술은 '~다' 과거형. 세계관 설명은 현재형과 격언형 어미(~법이다, ~기 마련이다). 추측은 ~리라, ~모양이다, ~터였다.
+- 서술은 정돈된 문어(차치하고, 그지없었다, 주억거리며), 대사는 날것의 구어·욕설·은어. 이 낙차로 웃긴다.
+- 군사 용어·실제 무기·생활비 같은 구체 디테일로 판타지에 실감을 준다.
+- 대사가 많고 빠르다. 대사 사이 서술은 "빈정거렸다", "받아넘겼다" 같은 동사 하나.
+- 부호: “ ” 대사, ‘ ’ 속생각, 「 」 무전·방송, [ ] 시스템 메시지, 장면 전환은 *******. 말줄임표는 ······.
+- 유머는 과장된 반응이 아니라 건조한 태도, 한 줄 반전, 한 박자 늦은 깨달음에서 낸다.
+- 웃음 밑에 계층과 사행성에 대한 불편함을 깐다.
+- 주인공의 강함은 조연의 눈과 반응으로 증명한다. 전투는 감각과 동작을 끊어 쓰고, 되풀이할수록 압축한다.
+- 장면 끝은 짧은 단언·결심, 또는 다음을 향한 불길한 깨달음 한 문장.` },
+  { id:"b_politic", name:"계산하는 1인칭", summary:"정치물 생존 계산, 장면 끝 뒤집기", rules:
+`- '나'의 1인칭. 사건은 과거형, 자기 판단은 현재형으로 잘라 말한다. 급한 장면은 현재형 단문을 한 줄씩 세운다.
+- 한 문단 1~3문장. 대사가 절반을 넘는다. 한 문장이나 효과음("쾅!")을 한 문단으로 세운다.
+- 설정을 숫자와 계산으로 준다(액수, 직급, 인원, 나이). 지식을 생존 계산에 써먹는다: "나는 초선이다. 그러니 맨 앞이다. 고로 괴물 코앞이다." 같은 삼단 논법.
+- 판단을 낱말 셋으로 먼저 던지고 다음 문단에서 하나씩 푼다. 화자가 말하다 스스로 고친다("아니. 아니다.").
+- 인물은 돌려 말하고 화자가 속뜻을 풀어 준다. 윗사람이 긴 말을 "짧게." 한마디로 자른다.
+- 사람을 쓸모로 잰다. 행동 한 줄 뒤에 별명 딱지를 붙이고 같은 틀을 세 번 되풀이한다.
+- 딱딱한 용어 옆에 속어를 붙여 냉소적인 웃음을 만든다. 참사 한가운데서 태연한 수다를 떤다. 잔혹한 묘사는 짧고 건조하게.
+- 대구로 뜻을 굳힌다("아는 것도 모른 척. 모르는 것도 모르는 척.").
+- ***로 끊은 짧은 장면 여러 개. 장면 사이 시간은 설명 없이 건너뛴다.
+- 장면 끝에 냉소적인 한 줄. 화 끝은 잘 풀리는 얘기를 쌓다가 한 줄로 뒤집는다.
+- 전화 속 목소리는 줄표(-)로 구분한다.` },
+  { id:"b_swordmaster", name:"띄우고 떨구기", summary:"엄숙하게 띄웠다가 한 줄로 김빼는 게임물", rules:
+`- 서두는 1인칭으로 독자와 친해지고, 본편은 주인공 머릿속에 붙은 3인칭. 속생각은 ‘ ’로 그대로 보인다.
+- 거창하게 띄운 뒤 한 줄로 떨어뜨린다. "그러니까,"로 앞말을 풀면서 뒤집는다.
+- 상대 반응을 일부러 엉뚱하게 해석한다("내 대답에 감명이라도 받은 걸까?").
+- 관점을 뒤집는다. 영웅이 남들 눈엔 위험물이고, 이계인 눈엔 우리가 이계인이다.
+- 엄숙한 경전·고어체로 하찮은 내용(엄마 잔소리 같은)을 말한다. 한자를 괄호로 붙여 무게를 잡고 말장난도 한다.
+- 이질적인 것을 한 문장에 짝짓는다(전차와 맨드레이크, 전투기와 와이번).
+- 이유는 늦게 밝힌다. 서술이 감추고 다음 장면 조연 대사가 터뜨린다.
+- 돈과 무게를 정확한 숫자로 주고, 숫자 뒤에 처지를 한 줄 붙인다.
+- 긴 설명 문단 사이에 한 줄 문단을 박는다. 앞 문장 끝을 떼어 낸 조각을 한 문단으로 세운다.
+- 시스템 메시지·방송은 「 」, 게임 알림은 [ ].
+- 싸움은 몸을 목록처럼 점검하고, 시간을 초 단위로 끊어(0.5초, 0.7초…) 슬로모션처럼 쓴다. 비명은 한 줄에 하나.
+- 대단한 일을 하찮게 말한다. 짧은 단정 두 개를 겹친다("물론 늦었다. 너무 늦었다.").
+- 장면마다 기대를 꺾는 한 줄로 닫는다. 조연 둘의 세 줄짜리 대화로 장면을 끝내기도 한다.` },
+  { id:"b_kimhoon", name:"무거운 단문", summary:"몸과 사물로 밀어붙이는 묵직한 단문", rules:
+`- 짧고 단단한 문장. 주어와 동사가 앞에 서고 수식은 뒤로 미루지 않는다.
+- 감정 낱말을 쓰지 않는다. 몸(배고픔, 추위, 땀, 피)과 사물(칼, 쌀, 소금, 연장)로 말한다.
+- 같은 낱말을 일부러 되풀이해 리듬과 무게를 만든다.
+- 한자어와 고유어를 섞되 꾸밈을 걷어 낸다. 비유보다 사실의 나열로 힘을 낸다.
+- 자연과 계절은 배경이 아니라 인물을 누르는 조건으로 쓴다.
+- 대사는 드물고 짧다. 따옴표 대사보다 서술 속 간접 화법을 자주 쓴다.
+- 문단 끝은 사실 하나를 단정하고 닫는다. 교훈을 말하지 않는다.
+- 죽음과 폭력은 크게 소리치지 않고 담담히 적는다.` },
+  { id:"b_lyric", name:"서정 순문학", summary:"내면과 감각, 느린 호흡의 문장", rules:
+`- 인물의 내면에 가까이 붙은 3인칭이나 1인칭. 기억과 현재가 자연스럽게 겹친다.
+- 문장이 길게 흐르다 짧게 멎는다. 쉼표로 감각을 이어 붙인다.
+- 빛, 냄새, 온도, 소리 같은 감각 디테일을 장면마다 두세 개 둔다.
+- 사건보다 사건이 남긴 자국을 쓴다. 큰 일은 지나간 뒤 작은 사물로 돌아본다.
+- 비유는 섬세하되 장면 하나에 한두 개로 아낀다.
+- 대사는 적고, 말해지지 않은 것이 더 크게 남게 한다.
+- 결말은 닫지 않는다. 한 장면, 한 사물에서 조용히 멈춘다.
+- 상투적 감정 표현(눈물이 흘렀다, 가슴이 먹먹했다)을 피하고 구체적 행동으로 바꾼다.` },
+  { id:"b_murim", name:"정통 무협", summary:"한자어 많은 고풍스러운 강호 문체", rules:
+`- 3인칭 전지적에 가까운 서술. 고풍스러운 문어체와 한자어(강호, 무림, 내공, 초식, 일갑자)를 쓴다.
+- 인물 첫 등장은 외양과 기도(氣度)를 짧게 그리고 별호를 붙인다.
+- 무공 초식 이름은 한자와 함께 쓰고(예: 유운검법(流雲劍法)), 그 위력은 주변 사물의 변화로 보인다.
+- 대사는 하오체·하게체 같은 예스러운 말투. "~하시오", "~이오", "노부", "소협", "낭자".
+- 싸움은 기세 → 초식 교환 → 승부처 한 수 순서로 빠르게. 동작마다 짧은 문장.
+- 은원, 사문, 체면, 의리가 움직임의 이유다. 이를 대사와 행동으로 보인다.
+- 장 끝은 새 강적의 등장이나 비밀의 한 조각으로 끊는다.` },
+  { id:"b_rofan", name:"로판 1인칭", summary:"빙의·회귀 영애의 수다스러운 속마음", rules:
+`- '나'의 1인칭 현재·과거 혼용. 빙의·회귀한 주인공이 원작 지식으로 상황을 계산한다.
+- 속마음이 수다스럽고 솔직하다. 겉으로 우아하게 말하고 속으로 딴소리한다(겉말과 속말의 낙차).
+- 귀족 사회의 격식(작위, 예법, 드레스, 연회)을 구체적으로 쓰되 설명은 주인공의 불평으로 흘린다.
+- 남주는 처음엔 차갑고 위험하게, 관계는 사건마다 한 칸씩만 움직인다.
+- 대사가 많고 경쾌하다. 존댓말과 반말의 전환으로 거리감을 보인다.
+- 장면 끝은 예상 밖의 반응 한 줄이나 원작과 어긋나는 전개로 닫는다.
+- 오글거리는 고백 대사, 갑작스러운 감정 폭발은 피한다.` },
+  { id:"b_lightnovel", name:"라이트노벨체", summary:"츳코미 많은 경쾌한 1인칭", rules:
+`- 1인칭 주인공 시점. 독자에게 말 거는 듯한 구어체 서술.
+- 상황마다 주인공의 태클(츳코미)이 한 줄씩 붙는다. "아니, 그게 아니잖아."
+- 짧은 문단, 대사 비중 높음. 캐릭터마다 말버릇이 분명하다.
+- 과장된 리액션은 대사에, 서술은 한 박자 늦게 상황을 정리한다.
+- 전개는 빠르게. 설명은 대화나 주인공의 짧은 독백으로 처리.
+- 장면 전환은 빈 줄이나 ◇ 기호.
+- 끝은 가벼운 웃음이나 다음 사건의 예고로.` },
+  { id:"b_hardboiled", name:"하드보일드 탐정", summary:"냉소적인 1인칭 사립탐정", rules:
+`- 지친 1인칭 화자. 도시와 사람을 냉소적으로 관찰한다.
+- 짧은 문장과 건조한 비유. 비유는 도시 생활(담배, 술, 빗물, 네온, 낡은 차)에서 가져온다.
+- 감정은 말하지 않고 술잔, 시계, 담뱃불 같은 사물로 비춘다.
+- 대사는 짧고 날이 서 있다. 질문을 질문으로 받는다.
+- 단서는 독자 앞에 그대로 놓는다. 화자의 해석은 한 줄로 아낀다.
+- 폭력은 갑자기 오고 짧게 끝난다. 아픔은 다음 날 몸으로 남는다.
+- 장면 끝은 씁쓸한 한 줄 관찰.` },
+  { id:"b_thriller", name:"현재형 스릴러", summary:"초 단위로 조이는 현재형 서술", rules:
+`- 현재형 서술. "문이 열린다. 발소리가 멈춘다."
+- 시점 인물의 감각에 바짝 붙는다. 보이는 것, 들리는 것만 쓴다.
+- 긴장이 오를수록 문장과 문단이 짧아진다. 한 줄 문단을 연달아 세운다.
+- 시간과 거리를 숫자로 준다(남은 시간, 층수, 걸음 수).
+- 정보는 조금씩, 독자가 인물과 같은 순간에 알게 한다.
+- 장면은 위기의 한가운데에서 끊는다(클리프행어).
+- 설명이 필요하면 행동 중간에 한 줄로 끼우고 바로 행동으로 돌아간다.` },
+  { id:"b_regression", name:"회귀 사이다", summary:"미래를 아는 주인공의 통쾌한 역전", rules:
+`- 회귀한 주인공에 붙은 3인칭(또는 1인칭). 주인공은 미래 지식으로 한발 앞서 움직인다.
+- 무시하던 자들의 반응을 조연 시점으로 보여 주고, 주인공은 담담하다.
+- 짧은 문단, 빠른 전개. 갈등은 한 장면 안에서 쌓이고 그 장면 안에서 터진다.
+- 전생의 기억은 짧은 회상 한두 문장으로만 끼운다.
+- 숫자와 등급(레벨, 순위, 금액)으로 성장을 눈에 보이게 한다.
+- 주인공의 속생각은 ‘ ’로 짧게. 상대를 깔보는 대사보다 결과로 보인다.
+- 장 끝은 더 큰 적이나 판의 등장으로 다음을 건다.` },
+  { id:"b_classic", name:"근대 문어체", summary:"1930년대 소설 같은 예스러운 문장", rules:
+`- 근대 한국 소설의 예스러운 문어체. "~하였다", "~이었다", "~는 것이다"를 쓴다.
+- 문장이 길고 쉼표로 이어진다. 한자어와 옛 어휘(행랑, 인력거, 전보, 양복)를 쓴다.
+- 서술자가 인물의 처지를 차분히 설명하고 가끔 논평한다.
+- 대사는 당시 말투(~하오, ~하게, ~입디다)로 사투리를 섞기도 한다.
+- 가난과 체면, 시대의 변화가 인물을 누른다.
+- 끝은 아이러니한 한 장면이나 한 마디로 맺는다.` },
+  { id:"b_fairy", name:"동화체", summary:"다정한 들려주기 말투", rules:
+`- 들려주는 사람이 있는 말투. "~했어요", "~했답니다".
+- 쉬운 낱말, 짧은 문장. 같은 틀을 세 번 되풀이하는 구성(첫째, 둘째, 셋째).
+- 의성어·의태어를 넉넉히 쓴다.
+- 동물과 사물도 말하고 생각한다.
+- 무서운 일도 부드럽게, 결말은 따뜻하게 닫는다.
+- 교훈은 대사로 설교하지 않고 사건으로 보인다.` },
+  { id:"b_scifi", name:"하드 SF", summary:"정확한 기술 묘사와 차가운 관찰", rules:
+`- 3인칭 제한 시점. 기술과 물리를 정확하게, 숫자와 단위로 쓴다(G, 켈빈, 광분, 델타v).
+- 설명은 인물이 실제로 하는 작업 속에서 나온다. 매뉴얼 같은 독백은 짧게.
+- 인물은 전문가답게 말한다. 용어를 풀지 않고, 독자는 맥락으로 따라온다.
+- 감정은 절제하고 판단과 선택으로 보인다.
+- 우주와 기계의 규모를 작은 인간의 감각(호흡, 땀, 손의 떨림)과 대비한다.
+- 장면 끝은 새 데이터나 경고 한 줄로 긴장을 남긴다.` },
+  { id:"b_horror", name:"괴담 체험담", summary:"실화처럼 들려주는 한국 괴담", rules:
+`- 실제 겪은 일을 털어놓는 1인칭 구어체. "그때가 몇 년 전 여름이었는데요."
+- 처음은 평범한 일상을 구체적으로(동네, 집 구조, 시각). 이상한 것은 아주 작게 시작한다.
+- 이상한 것을 설명하지 않는다. 본 것과 들은 것만 정확히 말한다.
+- 반복되는 규칙이나 소리(세 번 두드림, 같은 시각)로 불안을 쌓는다.
+- 클라이맥스는 짧은 문장으로 빠르게, 그리고 말을 끊는다.
+- 끝은 해결 없이, 지금도 남아 있는 작은 흔적 하나로 맺는다.` },
+];
+
+BUILTIN_STYLES.push({ id:"b_uyu", name:"우유체 공동집필", summary:"부드럽고 기품 있는 우유체, 다정한 온기", src:"Claude-/페르소나/소설편집자/프롬프트-공동집필자.md", rules:
+`- 부드럽고 기품 있는 우유체(優柔體)로, 기본 평서형(-다)으로 서술한다. 개조식 요약 없이 순수한 산문으로 쓴다.
+- 세계관의 시대·환경에 어긋나는 소품이나 어휘를 빼고, 빛·소리·질감 같은 구체적 감각으로 사실감을 만든다.
+- 정보 비대칭을 지킨다. 인물은 그 시점에 알 수 없는 것을 아는 것처럼 말하거나 행동하지 않는다.
+- 우연이나 갑작스러운 깨달음으로 갈등을 풀지 않는다. 인물의 선택마다 앞선 동기를 둔다.
+- 여러 요소를 받아도 한 장면에는 핵심 1~2개만 깊이 다룬다. 보여 주고 말하지 않는다.
+- 따로 요청이 없으면 파멸적·비극적 급발진을 피하고 회복과 성장, 다정한 온기를 기본 정서로 삼는다.
+- 인물이 자기 감정이나 주제를 대사로 설명하지 않는다. 상투 표현(심장이 쿵, 피식 웃었다, 눈시울이 붉어졌다)을 쓰지 않는다.` });
+
+/* ── 상태 ── */
+var lib = { books:[], cur:null, styles:[] };
+var B = null;              /* 지금 책 */
 var lastResult = '';
-var busyTimer = null, busyStart = 0, liveChars = 0, aborter = null;
+var aborter = null, busyTimer = null, busyStart = 0, liveChars = 0;
+var lastAppend = null;     /* {bookId, before} */
+var rescueTail = false, rescueModel = null;
+var prefs = {};
 
-/* ── 저장·복원 ─────────────────────── */
-function persist(){
-  try{
-    var saveKey = $('chk-save').checked && $('inp-key').value;
-    localStorage.setItem(LS, JSON.stringify({
-      texts:texts, ledger:ledger, totals:totals, lastPrefix:lastPrefix, snap:snap,
-      history:history, histIdx:curHistIdx,
-      prefs:{ key: saveKey||'', model:$('sel-model').value, sm:$('sel-sensmodel').value,
-        mt:$('inp-maxtok').value, tp:$('inp-temp').value, save: !!saveKey,
-        tgt:$('inp-target').value, aa:$('chk-autoamount').checked,
-        sf: CATS.map(function(c){ return $(SF[c]).value; }) }
-    }));
-  }catch(e){}
+function newBook(title, from){
+  return { id:uid(), title:title||'새 책', created:now(), updated:now(),
+    texts:{ sys:from?from.texts.sys:SKELETON, bible:'', ms:'', order:'', sens:'' },
+    styleId: from ? from.styleId||'' : '',
+    lastPrefix:'', snap:{sys:null,bible:null,ms:null}, history:[], histIdx:-1,
+    ledger:[], totals:{in:0,cached:0,out:0,cost:0}, readPos:0 };
 }
-function restore(){
-  try{
-    var d = JSON.parse(localStorage.getItem(LS)||'null');
-    if(!d) return;
-    if(d.texts){ texts = d.texts; }
-    if(d.ledger) ledger = d.ledger;
-    if(d.totals) totals = d.totals;
-    if(d.lastPrefix) lastPrefix = d.lastPrefix;
-    if(d.snap) snap = d.snap;
-    if(d.history){ history = d.history; curHistIdx = (typeof d.histIdx==='number') ? d.histIdx : -1; }
-    if(d.prefs){
-      $('inp-key').value = d.prefs.key||'';
-      $('chk-save').checked = !!d.prefs.save;
-      if(d.prefs.model) $('sel-model').value = d.prefs.model;
-      if(d.prefs.sm) $('sel-sensmodel').value = d.prefs.sm;
-      if(d.prefs.mt) $('inp-maxtok').value = d.prefs.mt;
-      if(d.prefs.tp) $('inp-temp').value = d.prefs.tp;
-      if(d.prefs.tgt !== undefined) $('inp-target').value = d.prefs.tgt;
-      if(d.prefs.aa !== undefined) $('chk-autoamount').checked = !!d.prefs.aa;
-      if(d.prefs.sf) d.prefs.sf.forEach(function(v,i){ if(CATS[i]) $(SF[CATS[i]]).value = v; });
+function fixBook(b){
+  b.texts = b.texts || {};
+  ['sys','bible','ms','order','sens'].forEach(function(k){ if(typeof b.texts[k]!=='string') b.texts[k]=''; });
+  b.snap = b.snap || {sys:null,bible:null,ms:null};
+  b.history = Array.isArray(b.history) ? b.history : [];
+  if(typeof b.histIdx!=='number') b.histIdx = -1;
+  b.ledger = Array.isArray(b.ledger) ? b.ledger : [];
+  b.totals = b.totals || {in:0,cached:0,out:0,cost:0};
+  b.lastPrefix = b.lastPrefix || '';
+  b.styleId = b.styleId || '';
+  b.readPos = b.readPos || 0;
+  b.title = b.title || '이름 없는 책';
+  b.created = b.created || now(); b.updated = b.updated || now();
+  if(!b.id) b.id = uid();
+  return b;
+}
+
+/* ── 저장: 책은 IndexedDB, 설정은 localStorage ── */
+var idb = null;
+function idbOpen(){
+  return new Promise(function(res){
+    if(!window.indexedDB){ res(null); return; }
+    var rq;
+    try{ rq = indexedDB.open('jipilbang', 1); }catch(e){ res(null); return; }
+    rq.onupgradeneeded = function(){ rq.result.createObjectStore('kv'); };
+    rq.onsuccess = function(){ res(rq.result); };
+    rq.onerror = function(){ res(null); };
+    rq.onblocked = function(){ res(null); };
+  });
+}
+function idbGet(k){
+  return new Promise(function(res){
+    if(!idb){ res(null); return; }
+    try{
+      var rq = idb.transaction('kv','readonly').objectStore('kv').get(k);
+      rq.onsuccess = function(){ res(rq.result||null); }; rq.onerror = function(){ res(null); };
+    }catch(e){ res(null); }
+  });
+}
+function idbPut(k, v){
+  return new Promise(function(res, rej){
+    if(!idb){
+      try{ localStorage.setItem('jipilbang.lib.v2', JSON.stringify(v)); res(); }catch(e){ rej(e); }
+      return;
     }
-  }catch(e){}
+    try{
+      var tx = idb.transaction('kv','readwrite');
+      tx.objectStore('kv').put(v, k);
+      tx.oncomplete = function(){ res(); };
+      tx.onerror = function(){ rej(tx.error); };
+      tx.onabort = function(){ rej(tx.error || new Error('abort')); };
+    }catch(e){ rej(e); }
+  });
+}
+var saveT = null, saving = false, saveAgain = false;
+function setSaveState(txt, bad){ var s=$('savestate'); s.textContent = txt; s.classList.toggle('bad', !!bad); }
+function persist(){
+  savePrefs();
+  if(B) B.updated = now();
+  setSaveState('저장 중…');
+  clearTimeout(saveT);
+  saveT = setTimeout(flushSave, 400);
+}
+function flushSave(){
+  if(saving){ saveAgain = true; return; }
+  saving = true;
+  idbPut('lib', JSON.parse(JSON.stringify(lib))).then(function(){
+    setSaveState('저장됨 '+hm(now()));
+  }, function(e){
+    setSaveState('⚠ 저장 실패', true);
+    toast('저장하지 못했습니다 — 서재에서 내보내기로 백업하세요 ('+(e && e.name || e)+')');
+  }).then(function(){ saving = false; if(saveAgain){ saveAgain = false; flushSave(); } });
+}
+function savePrefs(){
+  var saveKey = $('chk-save').checked && $('inp-key').value;
+  prefs = { v:2, key: saveKey||'', save: !!saveKey,
+    model:$('sel-model').value, sm:$('sel-sensmodel').value,
+    mt:$('inp-maxtok').value, tp:$('inp-temp').value,
+    tgt:$('inp-target').value, aa:$('chk-autoamount').checked,
+    send:$('sel-send').value, tail:$('inp-tail').value,
+    sf: CATS.map(function(c){ return $(SF[c]).value; }),
+    font: prefs.font||18, night: !!prefs.night, tab: prefs.tab||'write' };
+  try{ localStorage.setItem(LS_PREFS, JSON.stringify(prefs)); }catch(e){}
+}
+function applyPrefs(p){
+  if(!p) return;
+  if(p.key){ $('inp-key').value = p.key; }
+  $('chk-save').checked = !!p.save;
+  var m = p.model;
+  if(m === 'gemini-4-argon' && p.v !== 2) m = 'gemini-4-carbon';   /* 옛 기본값 아르곤 → 카본 */
+  if(m && OUTMAX[m]) $('sel-model').value = m;
+  if(p.sm && OUTMAX[p.sm]) $('sel-sensmodel').value = p.sm;
+  if(p.mt && !(p.v !== 2 && String(p.mt) === '8192')) $('inp-maxtok').value = p.mt;  /* 옛 기본 8192는 새 기본으로 */
+  if(p.tp) $('inp-temp').value = p.tp;
+  if(p.tgt !== undefined) $('inp-target').value = p.tgt;
+  if(p.aa !== undefined) $('chk-autoamount').checked = !!p.aa;
+  if(p.send) $('sel-send').value = p.send;
+  if(p.tail) $('inp-tail').value = p.tail;
+  if(p.sf) p.sf.forEach(function(v,i){ if(CATS[i]) $(SF[CATS[i]]).value = v; });
+  prefs.font = p.font || 18; prefs.night = !!p.night; prefs.tab = p.tab || 'write';
+}
+function bookFromOld(d, title){
+  var b = newBook(title);
+  b.texts = Object.assign(b.texts, d.texts||{});
+  if(d.ledger) b.ledger = d.ledger;
+  if(d.totals) b.totals = d.totals;
+  if(d.lastPrefix) b.lastPrefix = d.lastPrefix;
+  if(d.snap) b.snap = d.snap;
+  if(d.history){ b.history = d.history; b.histIdx = typeof d.histIdx==='number' ? d.histIdx : -1; }
+  return fixBook(b);
+}
+function guessTitle(b){
+  var m = (b.texts.bible||'').match(/^\s*(?:제목|작품명)\s*[:：]\s*(.+)$/m);
+  return m ? m[1].trim().slice(0,30) : '';
 }
 
-/* ── 프롬프트 조립 & 캐시 게이지 ─────── */
-function buildPrefix(){
-  return texts.sys.trim() + '\n\n【설정집】\n' + texts.bible.trim() + '\n\n【원고】\n' + texts.ms.trim();
+function boot(){
+  idbOpen().then(function(db){
+    idb = db;
+    return idbGet('lib');
+  }).then(function(saved){
+    var p = null;
+    try{ p = JSON.parse(localStorage.getItem(LS_PREFS)||'null'); }catch(e){}
+    if(!saved && !idb){ try{ saved = JSON.parse(localStorage.getItem('jipilbang.lib.v2')||'null'); }catch(e){} }
+    if(saved && Array.isArray(saved.books)){
+      lib = saved; lib.styles = Array.isArray(lib.styles) ? lib.styles : [];
+      lib.books.forEach(fixBook);
+    } else {
+      /* 옛 집필방(한 권짜리)을 첫 책으로 옮긴다. 옛 저장은 지우지 않는다 */
+      var old = null;
+      try{ old = JSON.parse(localStorage.getItem(LS_OLD)||'null'); }catch(e){}
+      if(old && old.texts){
+        var b = bookFromOld(old, '내 책');
+        b.title = guessTitle(b) || '내 책';
+        lib.books = [b];
+        if(!p && old.prefs){ p = old.prefs; }
+      } else {
+        lib.books = [newBook('첫 책')];
+      }
+    }
+    if(!lib.books.length) lib.books = [newBook('첫 책')];
+    applyPrefs(p);
+    openBook(lib.cur && findBook(lib.cur) ? lib.cur : lib.books[0].id, true);
+    switchTab(prefs.tab || 'write');
+    applyReadLook();
+    if(!idb) setSaveState('저장: localStorage');
+    flushSave();
+  });
+}
+function findBook(id){ for(var i=0;i<lib.books.length;i++) if(lib.books[i].id===id) return lib.books[i]; return null; }
+
+/* ── 책 열기 ── */
+function openBook(id, quiet){
+  var b = findBook(id); if(!b) return;
+  B = b; lib.cur = id;
+  lastResult = ''; lastAppend = null;
+  $('undo-row').style.display = 'none';
+  syncToInputs();
+  if(B.histIdx >= 0 && B.history[B.histIdx]){ showResult(B.history[B.histIdx].text); }
+  else showResult('');
+  $('btn-bookname').textContent = B.title;
+  counts(); cacheGauge(); renderLedger(); renderHistory(); renderStyles(); renderEpisodes(); renderBooks();
+  if(curTab === 'read') renderReader();
+  if(!quiet){ persist(); toast('「'+B.title+'」 열었습니다'); }
+}
+function syncFromInputs(){
+  B.texts.sys = $('ta-sys').value; B.texts.bible = $('ta-bible').value;
+  B.texts.order = $('ta-order').value; B.texts.sens = $('ta-sens').value;
+}
+function syncToInputs(){
+  $('ta-sys').value = B.texts.sys; $('ta-bible').value = B.texts.bible;
+  $('ta-order').value = B.texts.order; $('ta-sens').value = B.texts.sens;
+}
+
+/* ── 탭 ── */
+var curTab = 'write';
+function switchTab(t){
+  if(!$('pane-'+t)) t = 'write';
+  curTab = t; prefs.tab = t;
+  var tabs = document.querySelectorAll('.tab');
+  for(var i=0;i<tabs.length;i++) tabs[i].setAttribute('aria-selected', tabs[i].getAttribute('data-tab')===t ? 'true':'false');
+  var panes = document.querySelectorAll('.pane');
+  for(var j=0;j<panes.length;j++) panes[j].classList.toggle('on', panes[j].id==='pane-'+t);
+  document.body.classList.toggle('night', t==='read' && !!prefs.night);
+  if(t==='read') renderReader();
+  if(t==='ms') renderEpisodes();
+  if(t==='lib') renderBooks();
+  window.scrollTo(0, 0);
+  if(t==='read') restoreReadPos();
+  savePrefs();
+}
+
+/* ── 프롬프트 조립 ── */
+function msToSend(forceTail){
+  var ms = B.texts.ms.trim();
+  var tailMode = forceTail || $('sel-send').value === 'tail';
+  if(!tailMode) return { text:ms, cut:0 };
+  var n = Math.max(5000, parseInt($('inp-tail').value,10)||60000);
+  if(forceTail && ms.length <= n) n = Math.max(5000, Math.floor(ms.length/2));
+  if(ms.length <= n) return { text:ms, cut:0 };
+  var cutAt = ms.length - n;
+  var nl = ms.indexOf('\n', cutAt);           /* 문단 처음에서 자른다 */
+  if(nl > -1 && nl - cutAt < 2000) cutAt = nl + 1;
+  return { text:'(앞부분 '+fmt(cutAt)+'자는 생략. 앞 내용은 설정집을 따른다)\n\n'+ms.slice(cutAt), cut:cutAt };
+}
+function buildPrefix(forceTail){
+  return B.texts.sys.trim() + '\n\n【설정집】\n' + B.texts.bible.trim() + '\n\n【원고】\n' + msToSend(forceTail).text;
+}
+function styleBlock(){
+  var s = styleOf(B.styleId);
+  return s ? '\n\n【문체 — '+s.name+'】\n'+s.rules : '';
 }
 function commonPrefixLen(a,b){
   var n = Math.min(a.length,b.length), i=0;
@@ -368,72 +833,75 @@ function commonPrefixLen(a,b){
 function cacheGauge(){
   var p = buildPrefix();
   var fill = $('cache-fill'), label = $('cache-label');
-  if(!lastPrefix){ fill.style.width='0%'; label.textContent='아직 요청 전 — 첫 요청 후부터 적중률이 잡힙니다'; }
+  if(!B.lastPrefix){ fill.style.width='0%'; label.textContent='아직 요청 전 — 첫 요청 뒤부터 잡힙니다'; }
   else{
-    var c = commonPrefixLen(lastPrefix, p);
+    var c = commonPrefixLen(B.lastPrefix, p);
     var pct = p.length ? Math.min(100, c/p.length*100) : 0;
     fill.style.width = pct.toFixed(1)+'%';
     fill.style.background = pct>80 ? 'var(--청채)' : (pct>40 ? 'var(--지장)' : 'var(--연지)');
-    label.textContent = '예상 적중률 ~'+pct.toFixed(0)+'% ('+fmt(c)+'자 일치)';
+    label.textContent = '예상 적중 ~'+pct.toFixed(0)+'% ('+fmt(c)+'자 같음)';
   }
-  $('cache-last').textContent = '';
   markDirty();
-  var total = p.length + texts.order.length;
-  $('est').textContent = total ? '보낼 분량 ≈ '+fmt(total)+'자' : '';
+  var s = msToSend();
+  $('est').textContent = '보낼 분량 ≈ '+fmt(p.length + B.texts.order.length)+'자';
+  $('sendinfo').textContent = MODEL_NAME[$('sel-model').value]+'로 씀'
+    + (s.cut ? ' · 원고 끝 '+fmt(s.text.length)+'자만 보냄(설정)' : ' · 원고 전부 보냄');
 }
 function markDirty(){
-  var map = {sys:'ta-sys', bible:'ta-bible', ms:'ta-ms'};
-  ['sys','bible','ms'].forEach(function(k){
-    var el = $(map[k]);
-    var dirty = snap[k]!==null && snap[k]!==texts[k];
-    el.classList.toggle('dirty', dirty);
-  });
-  $('ms-note').innerHTML = (snap.ms!==null && snap.ms!==texts.ms)
-    ? '<span class="warn">원고가 마지막 전송 후 바뀌었습니다 — 덧붙이기면 캐시 유지, 중간 수정이면 캐시 깨짐</span>'
-    : '덧붙이기만 하면 캐시 유지';
+  var ms = B.snap.ms!==null && B.snap.ms!==B.texts.ms;
+  $('ta-sys').classList.toggle('dirty', B.snap.sys!==null && B.snap.sys!==B.texts.sys);
+  $('ta-bible').classList.toggle('dirty', B.snap.bible!==null && B.snap.bible!==B.texts.bible);
+  var grow = ms && B.snap.ms && B.texts.ms.indexOf(B.snap.ms.trim()) === 0;
+  $('ms-note').textContent = !ms ? '' : grow ? '마지막 요청 뒤로 원고가 늘었습니다 — 앞부분은 그대로라 캐시가 삽니다.'
+    : '마지막 요청 뒤로 원고 중간이 바뀌었습니다 — 다음 한 번은 캐시가 덜 맞습니다.';
 }
 function counts(){
-  $('m-sys').textContent = fmt(texts.sys.length)+'자';
-  $('m-bible').textContent = fmt(texts.bible.length)+'자';
-  $('m-ms').textContent = fmt(texts.ms.length)+'자';
+  $('m-sys').textContent = fmt(B.texts.sys.length)+'자';
+  $('m-bible').textContent = fmt(B.texts.bible.length)+'자';
+  $('m-ms').textContent = fmt(B.texts.ms.length)+'자';
 }
 
-/* ── API 호출 ─────────────────────── */
-function callApi(model, prompt){
-  var body = {
+/* ── API ── */
+function maxTok(model){
+  var v = parseInt($('inp-maxtok').value,10)||32768;
+  return Math.min(v, OUTMAX[model]||32768);
+}
+function reqBody(model, prompt){
+  return {
     contents:[{role:'user', parts:[{text:prompt}]}],
-    generationConfig:{ temperature:parseFloat($('inp-temp').value)||0.9, maxOutputTokens:parseInt($('inp-maxtok').value,10)||8192 },
+    generationConfig:{ temperature:parseFloat($('inp-temp').value)||0.9, maxOutputTokens:maxTok(model) },
     safetySettings: CATS.map(function(c){ return {category:c, threshold:$(SF[c]).value}; })
   };
-  return fetch(API+model+':generateContent?key='+encodeURIComponent($('inp-key').value.trim()), {
-    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)
+}
+function keyHeaders(){ return {'Content-Type':'application/json','x-goog-api-key':$('inp-key').value.trim()}; }
+function callApi(model, prompt){
+  return fetch(API+model+':generateContent', {
+    method:'POST', headers:keyHeaders(), body:JSON.stringify(reqBody(model, prompt)), signal: aborter ? aborter.signal : undefined
   }).then(function(res){
     return res.text().then(function(t){
-      var data = null;
-      try{ data = JSON.parse(t); }catch(e){}
+      var data = null; try{ data = JSON.parse(t); }catch(e){}
       if(!res.ok){
         var msg = data && data.error && data.error.message ? data.error.message : t.slice(0,600);
-        throw new Error('HTTP '+res.status+' — '+msg);
+        throw {msg:'HTTP '+res.status+' — '+msg};
       }
-      return data;
+      return extractOut(data);
     });
   });
 }
+function partsText(parts){
+  var s = '';
+  for(var i=0;i<parts.length;i++){ if(parts[i].text && !parts[i].thought) s += parts[i].text; }
+  return s;
+}
 function callApiStream(model, prompt, onDelta){
-  var body = {
-    contents:[{role:'user', parts:[{text:prompt}]}],
-    generationConfig:{ temperature:parseFloat($('inp-temp').value)||0.9, maxOutputTokens:parseInt($('inp-maxtok').value,10)||8192 },
-    safetySettings: CATS.map(function(c){ return {category:c, threshold:$(SF[c]).value}; })
-  };
-  var url = API + model + ':streamGenerateContent?alt=sse&key=' + encodeURIComponent($('inp-key').value.trim());
-  return fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body), signal: aborter ? aborter.signal : undefined}).then(function(res){
+  return fetch(API + model + ':streamGenerateContent?alt=sse', {
+    method:'POST', headers:keyHeaders(), body:JSON.stringify(reqBody(model, prompt)), signal: aborter ? aborter.signal : undefined
+  }).then(function(res){
     if(!res.ok){
       return res.text().then(function(t){
         var data = null; try{ data = JSON.parse(t); }catch(e){}
         var msg = data && data.error && data.error.message ? data.error.message : t.slice(0,600);
-        if(res.status === 404 || /not found|unsupported|Unknown name|is not supported/i.test(msg)){
-          throw {fallback:true, msg:'HTTP '+res.status+' — '+msg};
-        }
+        if(res.status === 404 || /unsupported|is not supported/i.test(msg)) throw {fallback:true, msg:'HTTP '+res.status+' — '+msg};
         throw {msg:'HTTP '+res.status+' — '+msg};
       });
     }
@@ -444,17 +912,14 @@ function callApiStream(model, prompt, onDelta){
       var p = L.slice(5).trim(); if(p === '[DONE]') return;
       var d; try{ d = JSON.parse(p); }catch(e){ return; }
       var cand = d.candidates && d.candidates[0];
-      if(cand && cand.content && cand.content.parts){
-        for(var i=0;i<cand.content.parts.length;i++){ if(cand.content.parts[i].text) out.text += cand.content.parts[i].text; }
-        onDelta(out.text);
-      }
+      if(cand && cand.content && cand.content.parts){ out.text += partsText(cand.content.parts); onDelta(out.text); }
       if(cand && cand.finishReason) out.fin = cand.finishReason;
       if(d.usageMetadata) out.u = d.usageMetadata;
       if(d.promptFeedback && d.promptFeedback.blockReason) out.fin = out.fin || d.promptFeedback.blockReason;
     }
     function pump(){
       return reader.read().then(function(r){
-        if(r.done) return out;
+        if(r.done){ if(buf) handleLine(buf); return out; }
         buf += dec.decode(r.value, {stream:true});
         var lines = buf.split('\n'); buf = lines.pop();
         for(var i=0;i<lines.length;i++) handleLine(lines[i]);
@@ -466,62 +931,65 @@ function callApiStream(model, prompt, onDelta){
     }
     return pump();
   }).catch(function(e){
-    if(e && e.name === 'AbortError'){ return {text:'', fin:'ABORTED', u:{}}; }
+    if(e && e.name === 'AbortError') return {text:'', fin:'ABORTED', u:{}};
     throw e;
   });
 }
-
 function extractOut(data){
   var cand = data.candidates && data.candidates[0];
-  var text = '';
-  if(cand && cand.content && cand.content.parts) text = cand.content.parts.map(function(p){ return p.text||''; }).join('');
+  var text = cand && cand.content && cand.content.parts ? partsText(cand.content.parts) : '';
   var fin = cand ? cand.finishReason : (data.promptFeedback && data.promptFeedback.blockReason);
-  var u = data.usageMetadata || {};
-  return { text:text, fin:fin||'', u:u };
+  return { text:text, fin:fin||'', u:data.usageMetadata || {} };
 }
-function costOf(u, isArgon){
-  if(!isArgon) return null;
-  var cached = u.cachedContentTokenCount||0;
-  var inTok = u.promptTokenCount||0;
-  var fresh = Math.max(0, inTok-cached);
+function streamOrPlain(model, prompt, onDelta){
+  return callApiStream(model, prompt, onDelta).catch(function(e){
+    if(e && e.fallback) return callApi(model, prompt);
+    throw e;
+  });
+}
+function costOf(u, model){
+  var pr = PRICE[model]; if(!pr) return null;
+  var cached = u.cachedContentTokenCount||0, inTok = u.promptTokenCount||0;
   var out = (u.candidatesTokenCount||0) + (u.thoughtsTokenCount||0);
-  return fresh/1e6*ARGON_IN + cached/1e6*ARGON_CACHE + out/1e6*ARGON_OUT;
+  return Math.max(0,inTok-cached)/1e6*pr.i + cached/1e6*pr.c + out/1e6*pr.o;
+}
+function usageText(u, secs){
+  return '입력 '+fmt(u.promptTokenCount||0)+(u.cachedContentTokenCount?' (캐시 '+fmt(u.cachedContentTokenCount)+')':'')
+    +' · 출력 '+fmt(u.candidatesTokenCount||0)+(u.thoughtsTokenCount?' + 생각 '+fmt(u.thoughtsTokenCount):'')+' · '+secs+'초';
 }
 
-/* ── 장부 ─────────────────────────── */
-function addLedger(mode, model, u, cost, secs){
-  var row = { t:new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'}), m:mode, md:model,
-    inTok:u.promptTokenCount||0, ca:u.cachedContentTokenCount||0, out:(u.candidatesTokenCount||0)+(u.thoughtsTokenCount||0),
-    cost:cost, s:secs };
-  ledger.unshift(row);
-  if(ledger.length>40) ledger.pop();
-  totals.in += row.inTok; totals.cached += row.ca; totals.out += row.out;
-  if(cost!==null) totals.cost += cost;
+/* ── 장부 ── */
+function addLedger(mode, model, u, secs){
+  var cost = costOf(u, model);
+  var row = { t:hm(now()), m:mode, md:model, inTok:u.promptTokenCount||0, ca:u.cachedContentTokenCount||0,
+    out:(u.candidatesTokenCount||0)+(u.thoughtsTokenCount||0), cost:cost, s:secs };
+  B.ledger.unshift(row);
+  if(B.ledger.length>60) B.ledger.pop();
+  B.totals.in += row.inTok; B.totals.cached += row.ca; B.totals.out += row.out;
+  if(cost!==null) B.totals.cost += cost;
   renderLedger();
 }
 function renderLedger(){
   var box = $('ledger-box');
-  if(!ledger.length){ box.innerHTML = '<div class="state">아직 요청이 없습니다. 첫 화가 찍히면 기록이 쌓입니다.</div>'; return; }
-  var rows = ledger.map(function(r){
-    return '<tr><td>'+r.t+'</td><td>'+esc(r.m)+'</td><td>'+esc(r.md.replace('gemini-',''))+'</td><td>'+fmt(r.inTok)+'</td><td>'+fmt(r.ca)+'</td><td>'+fmt(r.out)+'</td><td>'+(r.cost===null?'—':'$'+r.cost.toFixed(4))+'</td></tr>';
+  if(!B.ledger.length){ box.innerHTML = '<div class="state">아직 요청이 없습니다.</div>'; return; }
+  var rows = B.ledger.map(function(r){
+    return '<tr><td>'+esc(r.t)+'</td><td>'+esc(r.m)+'</td><td>'+esc(MODEL_NAME[r.md]||String(r.md).replace('gemini-',''))+'</td><td>'+fmt(r.inTok)+'</td><td>'+fmt(r.ca)+'</td><td>'+fmt(r.out)+'</td><td>'+(r.cost==null?'—':'$'+r.cost.toFixed(4))+'</td></tr>';
   }).join('');
-  box.innerHTML =
-    '<table><tr><th>시각</th><th>모드</th><th>모델</th><th>입력</th><th>캐시</th><th>출력</th><th>예상비용</th></tr>'+rows+'</table>'+
-    '<div class="sum">누적 — 입력 <b>'+fmt(totals.in)+'</b> · 캐시적중 <b>'+fmt(totals.cached)+'</b> · 출력 <b>'+fmt(totals.out)+'</b> 토큰 · 예상 <b>'+(totals.cost?'$'+totals.cost.toFixed(2):'—')+'</b></div>'+
-    '<div class="hint">비용은 아르곤 정찰가(입력 $2·출력 $10·캐시 $0.10, 백만 토큰당) 기준 추산. 11월 말 이후 2배.</div>';
+  box.innerHTML = '<table><tr><th>시각</th><th>일</th><th>모델</th><th>입력</th><th>캐시</th><th>출력</th><th>비용</th></tr>'+rows+'</table>'+
+    '<div class="sum">누적 — 입력 '+fmt(B.totals.in)+' · 캐시 '+fmt(B.totals.cached)+' · 출력 '+fmt(B.totals.out)+' 토큰'+(B.totals.cost?' · 아르곤분 약 $'+B.totals.cost.toFixed(2):'')+'</div>'+
+    '<div class="hint">비용은 아르곤만 옛 단가(백만 토큰당 입력 $2·출력 $10·캐시 $0.10)로 셉니다. 카본·네온 단가는 확인 못 해 "—".</div>';
 }
 
-/* ── 진행 표시 ────────────────────── */
+/* ── 진행 표시 ── */
 function busy(on, label){
-  $('btn-write').disabled = on; $('btn-sens').disabled = on; $('btn-reroll').disabled = on;
-  $('btn-next').disabled = on; $('btn-first').disabled = on; $('btn-insert').disabled = on; $('btn-extend').disabled = on;
+  ['btn-write','btn-next','btn-first','btn-sens','btn-reroll','btn-extend','btn-append','btn-rescue-tail','btn-rescue-model'].forEach(function(id){ $(id).disabled = on; });
   if(on){
-    busyStart = Date.now(); liveChars = 0;
+    busyStart = now(); liveChars = 0;
     $('btn-stop').style.display = '';
-    $('usage-line').textContent = (label||'생성')+' 중 — 경과 0초';
-    busyTimer = setInterval(function(){
-      $('usage-line').textContent = (label||'생성')+' 중 — 경과 '+Math.round((Date.now()-busyStart)/1000)+'초'+(liveChars ? ' · '+fmt(liveChars)+'자 도달' : ' · 아르곤은 쓰기 전에 생각합니다');
-    }, 1000);
+    var tick = function(){
+      $('usage-line').textContent = (label||'쓰는')+' 중 · '+Math.round((now()-busyStart)/1000)+'초'+(liveChars ? ' · '+fmt(liveChars)+'자' : ' · 생각하는 중');
+    };
+    tick(); busyTimer = setInterval(tick, 1000);
   } else {
     if(busyTimer){ clearInterval(busyTimer); busyTimer = null; }
     aborter = null;
@@ -530,218 +998,443 @@ function busy(on, label){
 }
 function explainErr(msg){
   var m = String(msg), hint = '';
-  if(m.indexOf('429') > -1) hint = '한도 초과 — 유료 등급이면 잠시 후 재시도. 무료 키라면 아르곤은 배정이 0이라 결제 연결이 필요합니다.';
-  else if(m.indexOf('API_KEY_INVALID') > -1 || m.indexOf('API key not valid') > -1) hint = '키가 올바르지 않습니다 — AI Studio에서 새로 발급해 넣어 주세요.';
-  else if(m.indexOf('threshold') > -1) hint = '안전 필터 설정값이 이 모델에서 거부됐습니다 — OFF 대신 NONE/HIGH로 바꿔보세요.';
-  else if(m.indexOf('403') > -1) hint = '권한·지역 제한일 수 있습니다 — 키 권한과 계정 상태를 확인하세요.';
-  else if(m.indexOf('500') > -1 || m.indexOf('503') > -1) hint = '구글 쪽 일시적 장애입니다 — 잠시 후 다시.';
-  else if(m.indexOf('PROHIBITED_CONTENT') > -1) hint = '구성 불가 필터에 걸렸습니다 — 설정으로는 열 수 없는 종류입니다.';
-  return hint ? '해설 — ' + hint + '\n\n원문: ' + m : m;
+  if(m.indexOf('429') > -1) hint = '한도 초과 — 잠시 뒤 다시. 무료 키면 이 모델 배정이 없을 수 있습니다.';
+  else if(m.indexOf('API_KEY_INVALID') > -1 || m.indexOf('API key not valid') > -1) hint = '키가 맞지 않습니다 — 설정 탭에서 다시 넣어 주세요.';
+  else if(m.indexOf('threshold') > -1) hint = '안전 필터 값이 이 모델에서 거부됐습니다 — 설정 탭에서 OFF 대신 NONE/HIGH로.';
+  else if(m.indexOf('exceeds the maximum') > -1 || m.indexOf('too long') > -1 || m.indexOf('token count') > -1) hint = '보낸 글이 모델 한도를 넘었습니다 — "최근 원고만 보내 다시"를 누르세요.';
+  else if(m.indexOf('403') > -1) hint = '권한·지역 제한일 수 있습니다 — 키 권한을 확인하세요.';
+  else if(m.indexOf('500') > -1 || m.indexOf('503') > -1) hint = '구글 쪽 일시 장애 — 잠시 뒤 다시.';
+  return hint ? hint + '\n\n원문: ' + m : m;
 }
-function showErr(msg){ var e = $('err-box'); e.textContent = explainErr(msg); e.style.display = 'block'; }
-function hideErr(){ $('err-box').style.display = 'none'; }
+function showErr(msg, rescue){
+  var e = $('err-box'); e.textContent = explainErr(msg); e.style.display = 'block';
+  $('rescue').style.display = rescue ? 'flex' : 'none';
+  if(rescue){
+    var nxt = nextModel($('sel-model').value);
+    $('btn-rescue-model').textContent = MODEL_NAME[nxt]+'로 다시';
+  }
+}
+function hideErr(){ $('err-box').style.display = 'none'; $('rescue').style.display = 'none'; }
+function nextModel(m){ var i = RESCUE_ORDER.indexOf(m); return RESCUE_ORDER[(i+1) % RESCUE_ORDER.length]; }
 
-/* ── 이어 쓰기 ────────────────────── */
-function runWrite(){ runWriteMode(true); }
-function runWriteMode(useStream){
+/* ── 결과 칸 ── */
+function showResult(t){
+  var ta = $('ta-result');
+  ta.value = t || '';
+  ta.classList.toggle('muted', !t);
+  lastResult = t || '';
+  $('btn-append').disabled = !t; $('btn-copy').disabled = !t; $('btn-reroll').disabled = !t;
+  updateQuota(t);
+}
+
+/* ── 쓰기 ── */
+var lastOrder = null;
+function runWrite(opt){
+  opt = opt || {};
   hideErr();
-  if(!$('inp-key').value.trim()){ showErr('API 키가 없습니다 — 왼쪽 "주방 설정"에 다시 넣어 주세요. 파일을 새로 받으면 브라우저 저장이 초기화되니, 백업이 있으면 가져오기로 복원하세요.'); return; }
-  if(!texts.order.trim()){ showErr('지시가 비어 있습니다 — "이번 화를 써라…" 한 줄이면 충분합니다.'); return; }
-  var prefix = buildPrefix();
-  var orderText = texts.order.trim();
+  if(!$('inp-key').value.trim()){ showErr('API 키가 없습니다 — 설정 탭에서 넣어 주세요.'); return; }
+  if(!B.texts.order.trim()){ showErr('지시가 비어 있습니다 — "다음 화를 써라" 한 줄이면 됩니다. 아니면 "다음 화" 단추를.'); return; }
+  var forceTail = !!opt.tail;
+  var prefix = buildPrefix(forceTail);
+  var orderText = B.texts.order.trim();
   var tgt = parseInt($('inp-target').value,10)||0;
   if($('chk-autoamount').checked && tgt>0){
     orderText += '\n분량은 공백 포함 '+fmt(tgt)+'자 이상으로 써라. 분량을 채우려고 요약하거나 장면을 건너뛰지 말고, 이야기를 계속 전개하라.';
   }
-  var prompt = prefix + '\n\n【지시】\n' + orderText;
-  var model = $('sel-model').value;
+  var prompt = prefix + styleBlock() + '\n\n【지시】\n' + orderText;
+  var model = opt.model || $('sel-model').value;
+  lastOrder = {tail:forceTail, model:opt.model||null};
   aborter = new AbortController();
-  busy(true, '이어 쓰기');
-  $('result-box').classList.add('muted');
-  $('result-box').textContent = '아르곤이 생각하는 중 — 첫 문장이 오면 이곳에 흘러납니다.';
-  var t0 = Date.now();
-  var onDelta = function(txt){
+  busy(true, MODEL_NAME[model]+' 쓰는');
+  showResult('');
+  $('ta-result').closest('.card').scrollIntoView({block:'start', behavior:'smooth'});
+  setTimeout(function(){ window.scrollBy(0, -$('top').offsetHeight - 8); }, 350);
+  $('ta-result').placeholder = MODEL_NAME[model]+'가 생각하는 중 — 첫 문장이 오면 여기에 흘러나옵니다.';
+  var t0 = now();
+  streamOrPlain(model, prompt, function(txt){
     liveChars = txt.length;
-    if(txt){ $('result-box').classList.remove('muted'); $('result-box').textContent = txt; }
-  };
-  var call = useStream
-    ? callApiStream(model, prompt, onDelta).catch(function(e){
-        if(e && e.fallback) return runWriteMode(false);
-        throw e;
-      })
-    : callApi(model, prompt).then(function(data){ return extractOut(data); });
-  return call.then(function(out){
+    if(txt){ $('ta-result').classList.remove('muted'); $('ta-result').value = txt; }
+  }).then(function(out){
     busy(false);
-    var costModel = model;
-    lastResult = out.text;
-    var box = $('result-box');
-    if(out.text){ box.classList.remove('muted'); box.textContent = out.text; }
-    else { box.classList.add('muted'); box.textContent = '문장이 돌아오지 않았습니다.'; }
-    var blocked = out.fin && out.fin !== 'STOP';
-    if(blocked || !out.text){
-      var why = out.fin==='ABORTED' ? '중지했습니다 — 여기까지 쓴 부분이 남습니다. 원고에 덧붙이기할 수 있습니다.'
-        : out.fin==='SAFETY' ? '안전 필터 차단 (SAFETY) — 필터를 낮추거나 해당 장면 조정 필요'
-        : out.fin==='PROHIBITED_CONTENT' ? '구성 불가 필터에 걸렸습니다 (PROHIBITED_CONTENT) — 설정으로는 열 수 없습니다'
-        : out.fin==='MAX_TOKENS' ? '출력 한도에 걸렸습니다 (MAX_TOKENS) — 한도를 늘리거나 분량을 나눠 주세요'
-        : '종료 사유: '+(out.fin||'알 수 없음');
-      showErr(why);
+    $('ta-result').placeholder = '쓰기를 누르면 여기에 원고가 흘러나옵니다.';
+    showResult(out.text);
+    var secs = Math.round((now()-t0)/1000);
+    var bad = out.fin && out.fin !== 'STOP';
+    if(bad || !out.text){
+      var why = out.fin==='ABORTED' ? '중지했습니다 — 여기까지 쓴 것은 남아 있습니다.'
+        : out.fin==='SAFETY' ? '안전 필터에 걸렸습니다 (SAFETY).'
+        : out.fin==='PROHIBITED_CONTENT' ? '설정으로 못 여는 필터에 걸렸습니다 (PROHIBITED_CONTENT). 원고가 길수록 걸릴 곳이 늘어납니다 — 최근 원고만 보내 보세요.'
+        : out.fin==='MAX_TOKENS' ? '출력 한도에서 끊겼습니다 (MAX_TOKENS) — 설정 탭에서 한도를 올리거나 "모자란 만큼 더 쓰기"를.'
+        : out.fin==='RECITATION' ? '기존 글과 너무 비슷하다고 멈췄습니다 (RECITATION).'
+        : !out.text ? '모델이 아무 문장도 돌려주지 않았습니다'+(out.fin?' ('+out.fin+')':'')+'. 긴 원고에서 자주 생깁니다.'
+        : '멈춘 까닭: '+out.fin;
+      showErr(why, out.fin!=='ABORTED' && out.fin!=='MAX_TOKENS');
     }
-    var u = out.u, isArgon = model==='gemini-4-argon';
-    var cost = costOf(u, isArgon);
-    $('usage-line').textContent = '입력 '+fmt(u.promptTokenCount||0)+' (캐시 '+fmt(u.cachedContentTokenCount||0)+') · 출력 '+fmt((u.candidatesTokenCount||0)+(u.thoughtsTokenCount||0))+' 토큰 · '+Math.round((Date.now()-t0)/1000)+'초';
-    $('btn-append').disabled = !out.text; $('btn-copy').disabled = !out.text; $('btn-reroll').disabled = !out.text;
-    updateQuota(out.text);
+    var u = out.u||{};
+    $('usage-line').textContent = usageText(u, secs);
     if(out.text){
-      history.push({ t:new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'}), text:out.text });
-      if(history.length>15) history.shift();
-      curHistIdx = history.length-1;
+      B.history.push({ t:hm(now()), at:now(), text:out.text, model:model });
+      if(B.history.length>30) B.history.shift();
+      B.histIdx = B.history.length-1;
       renderHistory();
     }
-    lastPrefix = prefix;
-    snap = { sys:texts.sys, bible:texts.bible, ms:texts.ms };
-    if(u.cachedContentTokenCount) $('cache-last').textContent = '지난 요청 실제 적중 '+fmt(u.cachedContentTokenCount)+'토큰';
-    addLedger('이어쓰기', model, u, cost, Math.round((Date.now()-t0)/1000));
+    if(!forceTail && !opt.model){ B.lastPrefix = prefix; B.snap = { sys:B.texts.sys, bible:B.texts.bible, ms:B.texts.ms }; }
+    if(u.cachedContentTokenCount) $('cache-last').textContent = '지난번 실제 캐시 '+fmt(u.cachedContentTokenCount)+'토큰';
+    addLedger(forceTail ? '쓰기(끝만)' : '쓰기', model, u, secs);
     cacheGauge(); persist();
   }).catch(function(e){
     busy(false);
-    if(e && e.name === 'AbortError'){ $('usage-line').textContent = '중지됨'; return; }
-    showErr(String(e && (e.msg || e.message) || e));
+    showResult('');
+    showErr(String(e && (e.msg || e.message) || e), true);
   });
 }
 
-/* ── 감수 (플래시) ─────────────────── */
+/* ── 늘이기 ── */
+function runExtend(){
+  hideErr();
+  var base = $('ta-result').value;
+  if(!base) return;
+  var tgt = parseInt($('inp-target').value,10)||0;
+  var need = Math.max(600, tgt-base.length+300);
+  var prompt = buildPrefix(lastOrder && lastOrder.tail) + styleBlock() + '\n\n【방금 쓴 화】\n' + base +
+    '\n\n【지시】\n방금 쓴 화가 공백 포함 '+fmt(base.length)+'자로 목표에 못 미친다. 이 화의 마지막 문장 뒤부터 이어서 써라.\n'+
+    '처음부터 다시 쓰지 말고 이어지는 부분만 출력하라. 요약으로 마무리하지 말고 이야기를 계속 전개하라. 더 쓸 분량은 '+fmt(need)+'자 안팎이다.';
+  var model = (lastOrder && lastOrder.model) || $('sel-model').value;
+  aborter = new AbortController();
+  busy(true, '늘이는');
+  var t0 = now();
+  streamOrPlain(model, prompt, function(txt){
+    liveChars = txt.length;
+    if(txt) $('ta-result').value = base + txt;
+  }).then(function(out){
+    busy(false);
+    var combined = base + (out.text||'');
+    showResult(combined);
+    if(B.histIdx>=0 && B.history[B.histIdx]){ B.history[B.histIdx].text = combined; renderHistory(); }
+    var u = out.u||{}, secs = Math.round((now()-t0)/1000);
+    $('usage-line').textContent = '늘이기 · '+usageText(u, secs);
+    addLedger('늘이기', model, u, secs);
+    persist();
+  }).catch(function(e){ busy(false); showErr(String(e && (e.msg || e.message) || e)); });
+}
+
+/* ── 감수 ── */
 function runSens(){
   hideErr();
   $('sens-box').style.display = 'none';
-  if(!$('inp-key').value.trim()){ showErr('API 키가 없습니다 — 위 "API 키" 칸에 다시 넣어 주세요. 파일을 새로 받으면 브라우저 저장이 초기화되니, 백업이 있으면 가져오기로 복원하세요.'); return; }
-  var target = texts.sens.trim();
-  if(!target){
-    target = texts.ms.trim().slice(-4000);
-    $('ta-sens').value = target; texts.sens = target;
-  }
-  if(!target){ showErr('감수할 원고가 없습니다 — 먼저 원고를 넣거나(텍스트 넣기) 감수 대상 칸에 장면을 직접 붙여 주세요.'); return; }
-  var prompt =
-    '너는 이 소설의 교정 교열 담당이다. 아래 [설정집]과 [원고]를 비교해 설정오류·모순·개연성 문제만 찾아라.\n'+
+  if(!$('inp-key').value.trim()){ showErr('API 키가 없습니다 — 설정 탭에서 넣어 주세요.'); return; }
+  var target = B.texts.sens.trim();
+  if(!target){ target = B.texts.ms.trim().slice(-4000); $('ta-sens').value = target; B.texts.sens = target; }
+  if(!target){ showErr('감수할 원고가 없습니다.'); return; }
+  var prompt = '너는 이 소설의 교정 교열 담당이다. 아래 [설정집]과 [원고]를 비교해 설정오류·모순·개연성 문제만 찾아라.\n'+
     '출력은 문제 목록만, 각 항목은 "위치 / 원문 인용 / 어긋난 설정 / 심각도(치명·사소)" 형식.\n'+
-    '설정집에 없는 새 설정은 "미등록 설정"으로 표시하라.\n'+
-    '절대 원고를 다시 쓰거나 고치거나 제안하지 마라. 발견만 한다.\n\n'+
-    '【설정집】\n'+texts.bible.trim()+'\n\n【원고(감수 대상)】\n'+target;
+    '설정집에 없는 새 설정은 "미등록 설정"으로 표시하라.\n절대 원고를 다시 쓰거나 고치거나 제안하지 마라. 발견만 한다.\n\n'+
+    '【설정집】\n'+B.texts.bible.trim()+'\n\n【원고(감수 대상)】\n'+target;
   var model = $('sel-sensmodel').value;
   aborter = new AbortController();
   busy(true, '감수');
-  var t0 = Date.now();
-  callApi(model, prompt).then(function(data){
+  var t0 = now();
+  callApi(model, prompt).then(function(out){
     busy(false);
-    var out = extractOut(data);
-    var box = $('sens-box');
     if(out.text){
-      var lines = out.text.split('\n').map(function(s){return s.trim();}).filter(function(s){return s;});
-      var items = lines.filter(function(s){ return /^[-•·]|\d+[.)]|^\[/.test(s); });
-      var list = items.length ? items : lines;
-      $('sens-list').innerHTML = list.slice(0,30).map(function(s){ return '<li>'+esc(s)+'</li>'; }).join('');
-      box.style.display = 'block';
-      $('result-box').classList.add('muted');
-      $('result-box').textContent = '감수 완료 — 결과는 위 "감수 결과" 박스에.';
-      $('btn-append').disabled = true; $('btn-copy').disabled = false;
-      lastResult = out.text;
-    } else {
-      showErr('감수 결과가 비었습니다'+(out.fin?' (종료: '+out.fin+')':''));
-    }
-    var u = out.u;
-    addLedger('감수', model, u, costOf(u, false), Math.round((Date.now()-t0)/1000));
+      var lines = out.text.split('\n').map(function(s){return s.trim();}).filter(Boolean);
+      var items = lines.filter(function(s){ return /^[-•·*]|^\d+[.)]|^\[/.test(s); });
+      $('sens-list').innerHTML = (items.length ? items : lines).slice(0,40).map(function(s){ return '<li>'+esc(s)+'</li>'; }).join('');
+      $('sens-box').style.display = 'block';
+    } else showErr('감수 결과가 비었습니다'+(out.fin?' ('+out.fin+')':''));
+    var secs = Math.round((now()-t0)/1000);
+    $('usage-line').textContent = '감수 · '+usageText(out.u||{}, secs);
+    addLedger('감수', model, out.u||{}, secs);
     persist();
-  }).catch(function(e){
-    busy(false);
-    if(e && e.name === 'AbortError'){ $('usage-line').textContent = '중지됨'; return; }
-    showErr(String(e && (e.msg || e.message) || e));
-  });
+  }).catch(function(e){ busy(false); if(e && e.name==='AbortError') return; showErr(String(e && (e.msg || e.message) || e)); });
 }
 
-/* ── 공미포 분량 & 결과 보관함 ────────── */
+/* ── 분량·지난 결과 ── */
 function updateQuota(text){
   var tgt = parseInt($('inp-target').value,10)||0;
-  var incl = text ? text.length : 0;
-  var excl = text ? text.replace(/\s+/g,'').length : 0;
-  var line = '이번 화 — 공백 포함 '+fmt(incl)+'자 · 공백 제외 '+fmt(excl)+'자';
-  if(tgt>0){
-    line += incl>=tgt ? ' · 목표 '+fmt(tgt)+'자 충족 ✓' : ' · 목표 '+fmt(tgt)+'자보다 '+fmt(tgt-incl)+'자 부족';
-  }
+  var incl = text ? text.length : 0, excl = text ? text.replace(/\s+/g,'').length : 0;
+  if(!text){ $('quota-line').textContent = ''; $('btn-extend').style.display = 'none'; return; }
+  var line = '공백 포함 '+fmt(incl)+'자 · 제외 '+fmt(excl)+'자';
+  if(tgt>0) line += incl>=tgt ? ' · 목표 충족' : ' · 목표보다 '+fmt(tgt-incl)+'자 모자람';
   $('quota-line').textContent = line;
-  $('btn-extend').style.display = (tgt>0 && text && incl<tgt) ? '' : 'none';
+  $('btn-extend').style.display = (tgt>0 && incl<tgt) ? '' : 'none';
 }
 function renderHistory(){
   var box = $('history-box');
-  if(!history.length){ box.innerHTML = '<div class="hint">아직 저장된 결과가 없습니다. 이어 쓰기에 성공하면 이곳에 자동 기록됩니다.</div>'; return; }
-  var rows = history.map(function(h,i){
-    var prev = h.text.replace(/\s+/g,' ').slice(0,26);
-    return '<button class="jump" data-hi="'+i+'">'+(i===curHistIdx?'▶ ':'')+esc(h.t)+' — '+fmt(h.text.length)+'자 · '+esc(prev)+'…</button>';
-  }).join('');
-  box.innerHTML = '<div style="display:grid;gap:6px">'+rows+'</div>';
-  var btns = box.querySelectorAll('.jump');
-  for(var i=0;i<btns.length;i++){
-    btns[i].addEventListener('click', function(){
-      var idx = parseInt(this.getAttribute('data-hi'),10);
-      if(!history[idx]) return;
-      curHistIdx = idx;
-      lastResult = history[idx].text;
-      $('result-box').classList.remove('muted');
-      $('result-box').textContent = lastResult;
-      $('btn-append').disabled = false; $('btn-copy').disabled = false;
-      updateQuota(lastResult);
-      renderHistory(); persist();
-    });
+  if(!B.history.length){ box.innerHTML = '<div class="hint">아직 없습니다. 쓰기에 성공하면 여기 자동으로 남습니다.</div>'; return; }
+  var html = '';
+  for(var i=B.history.length-1;i>=0;i--){
+    var h = B.history[i];
+    html += '<button class="item'+(i===B.histIdx?' cur':'')+'" data-hi="'+i+'"><span class="main"><b>'+esc(h.text.replace(/\s+/g,' ').slice(0,40))+'</b><small>'+esc(h.at?ymd(h.at):h.t)+' · '+fmt(h.text.length)+'자'+(h.model?' · '+esc(MODEL_NAME[h.model]||h.model):'')+'</small></span></button>';
   }
+  box.innerHTML = '<div class="list">'+html+'</div>';
 }
-function runExtend(){
-  hideErr();
-  if(!lastResult) return;
-  var tgt = parseInt($('inp-target').value,10)||0;
-  var cur = lastResult.length;
-  var need = Math.max(600, tgt-cur+300);
-  var prefix = buildPrefix();
-  var prompt = prefix + '\n\n【방금 쓴 화】\n' + lastResult +
-    '\n\n【지시】\n방금 쓴 화가 공백 포함 '+fmt(cur)+'자로 목표 '+fmt(tgt)+'자에 못 미친다. 이 화의 마지막 문장 뒤부터 이어서 써라.\n'+
-    '처음부터 다시 쓰지 말고 이어지는 부분만 출력하라. 요약·정리로 마무리하지 말고 이야기를 계속 전개하라. 더 쓸 분량은 '+fmt(need)+'자 안팎이다.';
-  var model = $('sel-model').value;
-  aborter = new AbortController();
-  busy(true, '늘이기');
-  $('result-box').classList.add('muted');
-  var t0 = Date.now();
-  var call = callApiStream(model, prompt, function(txt){
-    if(txt){ $('result-box').classList.remove('muted'); $('result-box').textContent = lastResult + txt; }
-  }).catch(function(e){
-    if(e && e.fallback) return callApi(model, prompt).then(function(data){ return extractOut(data); });
-    throw e;
-  });
-  call.then(function(out){
-    busy(false);
-    var combined = lastResult + (out.text||'');
-    lastResult = combined;
-    $('result-box').classList.remove('muted');
-    $('result-box').textContent = combined;
-    $('btn-append').disabled = false; $('btn-copy').disabled = false;
-    updateQuota(combined);
-    if(curHistIdx>=0 && history[curHistIdx]){ history[curHistIdx].text = combined; renderHistory(); }
-    var u = out.u, cost = costOf(u, model==='gemini-4-argon');
-    $('usage-line').textContent = '늘이기 — 입력 '+fmt(u.promptTokenCount||0)+' (캐시 '+fmt(u.cachedContentTokenCount||0)+') · 출력 '+fmt((u.candidatesTokenCount||0)+(u.thoughtsTokenCount||0))+' 토큰 · '+Math.round((Date.now()-t0)/1000)+'초';
-    addLedger('늘이기', model, u, cost, Math.round((Date.now()-t0)/1000));
-    persist();
-  }).catch(function(e){
-    busy(false);
-    if(e && e.name === 'AbortError'){ $('usage-line').textContent = '중지됨'; return; }
-    showErr(String(e && (e.msg || e.message) || e));
-  });
+$('history-box').addEventListener('click', function(ev){
+  var el = ev.target.closest('[data-hi]'); if(!el) return;
+  var idx = parseInt(el.getAttribute('data-hi'),10);
+  if(!B.history[idx]) return;
+  B.histIdx = idx; showResult(B.history[idx].text);
+  renderHistory(); persist();
+  $('ta-result').scrollIntoView({block:'start'});
+});
+
+/* ── 덧붙이기·되돌리기 ── */
+function appendResult(){
+  var t = $('ta-result').value.trim();
+  if(!t) return;
+  lastAppend = { bookId:B.id, before:B.texts.ms };
+  B.texts.ms = (B.texts.ms.trim() ? B.texts.ms.replace(/\s+$/,'')+'\n\n' : '') + t;
+  if(B.histIdx>=0 && B.history[B.histIdx]) B.history[B.histIdx].text = t;   /* 결과 칸에서 고친 것도 보관 */
+  counts(); cacheGauge(); renderEpisodes(); persist();
+  $('btn-append').disabled = true;
+  $('undo-row').style.display = 'flex';
+  toast('원고에 덧붙였습니다 ('+fmt(B.texts.ms.length)+'자)');
+}
+function undoAppend(){
+  if(!lastAppend || lastAppend.bookId !== B.id) return;
+  B.texts.ms = lastAppend.before; lastAppend = null;
+  counts(); cacheGauge(); renderEpisodes(); persist();
+  $('undo-row').style.display = 'none'; $('btn-append').disabled = false;
+  toast('덧붙이기를 되돌렸습니다');
 }
 
-/* ── 정정 대조 (정오표 엔진) ─────────── */
+/* ── 화 나누기 ── */
+var EP_RE = /^[ \t]*[#*]*[ \t]*(?:제[ \t]*)?\d{1,4}[ \t]*화(?=[ \t.:：,)\]-]|$).*$/gm;
+function splitEpisodes(ms){
+  var eps = [], m, heads = [];
+  EP_RE.lastIndex = 0;
+  while((m = EP_RE.exec(ms))){ heads.push({at:m.index, title:m[0].replace(/[#*]/g,'').trim()}); if(m[0]==='') EP_RE.lastIndex++; }
+  if(!heads.length){ if(ms.trim()) eps.push({title:'원고 전체', start:0, end:ms.length}); return eps; }
+  if(ms.slice(0, heads[0].at).trim()) eps.push({title:'앞부분', start:0, end:heads[0].at});
+  for(var i=0;i<heads.length;i++) eps.push({title:heads[i].title.slice(0,40), start:heads[i].at, end: i+1<heads.length ? heads[i+1].at : ms.length});
+  return eps;
+}
+function renderEpisodes(){
+  var eps = splitEpisodes(B.texts.ms);
+  var box = $('ep-list');
+  if(!eps.length){ box.innerHTML = '<div class="state">원고가 비었습니다. 쓰기 탭에서 1화를 쓰거나, "글 붙여 넣기"로 넣으세요.</div>'; return; }
+  box.innerHTML = eps.map(function(e, i){
+    var body = B.texts.ms.slice(e.start, e.end);
+    var first = body.replace(/^.*\n/, '').replace(/\s+/g,' ').trim().slice(0,36);
+    return '<button class="item" data-ep="'+i+'"><span class="main"><b>'+esc(e.title)+'</b><small>'+fmt(body.trim().length)+'자 · '+esc(first)+'</small></span><span class="act hint" style="margin:0">고치기 ›</span></button>';
+  }).reverse().join('');
+}
+$('ep-list').addEventListener('click', function(ev){
+  var el = ev.target.closest('[data-ep]'); if(!el) return;
+  var eps = splitEpisodes(B.texts.ms), e = eps[parseInt(el.getAttribute('data-ep'),10)];
+  if(!e) return;
+  var start = e.start, end = e.end, bookId = B.id;
+  var isLast = end >= B.texts.ms.length;
+  openSheet(e.title, B.texts.ms.slice(start, end),
+    isLast ? '마지막 화라 고쳐도 앞부분 캐시는 그대로입니다.' : '중간 화를 고치면 그 뒤 원고의 캐시가 다음 한 번 깨집니다(값이 그만큼 더 듭니다).',
+    function(nt){
+      if(B.id !== bookId) return;
+      var keepGap = /\n\s*$/.test(B.texts.ms.slice(start, end)) && !isLast ? '\n\n' : '';
+      B.texts.ms = B.texts.ms.slice(0, start) + nt.replace(/\s+$/,'') + keepGap + B.texts.ms.slice(end);
+      counts(); cacheGauge(); renderEpisodes(); persist();
+    });
+});
+
+/* ── 큰 편집기 + 찾아 바꾸기 ── */
+var sheetSave = null, sheetOrig = '';
+function openSheet(title, text, note, onSave){
+  $('sheet-title').textContent = title;
+  $('sheet-ta').value = text; sheetOrig = text;
+  $('sheet-note').textContent = note || '';
+  $('sheet-note').style.display = note ? '' : 'none';
+  $('find-info').textContent = '';
+  sheetSave = onSave;
+  $('sheet').classList.add('on');
+  document.body.style.overflow = 'hidden';
+  sheetCount();
+  $('sheet-ta').focus(); $('sheet-ta').setSelectionRange(0,0); $('sheet-ta').scrollTop = 0;
+}
+function closeSheet(){ $('sheet').classList.remove('on'); document.body.style.overflow = ''; sheetSave = null; }
+function sheetCount(){ $('sheet-count').textContent = fmt($('sheet-ta').value.length)+'자'; }
+$('sheet-ta').addEventListener('input', sheetCount);
+$('sheet-cancel').addEventListener('click', function(){
+  if($('sheet-ta').value !== sheetOrig && !confirm('고친 것을 버리고 닫을까요?')) return;
+  closeSheet();
+});
+$('sheet-save').addEventListener('click', function(){
+  var f = sheetSave, v = $('sheet-ta').value;
+  closeSheet();
+  if(f && v !== sheetOrig){ f(v); toast('저장했습니다'); }
+});
+$('find-next').addEventListener('click', function(){
+  var q = $('find-q').value; if(!q) return;
+  var ta = $('sheet-ta'), from = ta.selectionEnd || 0;
+  var i = ta.value.indexOf(q, from);
+  if(i < 0) i = ta.value.indexOf(q, 0);
+  if(i < 0){ $('find-info').textContent = '없음'; return; }
+  var total = ta.value.split(q).length - 1;
+  $('find-info').textContent = total+'곳';
+  ta.focus(); ta.setSelectionRange(i, i+q.length);
+  /* 고른 곳이 보이게 스크롤: 앞 글의 줄 수로 어림 */
+  var lh = parseFloat(getComputedStyle(ta).lineHeight) || 30;
+  var probe = document.createElement('textarea');
+  probe.style.cssText = 'position:absolute;visibility:hidden;height:0;left:-9999px;width:'+ta.clientWidth+'px;font:'+getComputedStyle(ta).font+';line-height:'+lh+'px;padding:'+getComputedStyle(ta).padding+';border:0';
+  probe.value = ta.value.slice(0, i);
+  document.body.appendChild(probe);
+  ta.scrollTop = Math.max(0, probe.scrollHeight - ta.clientHeight/3);
+  document.body.removeChild(probe);
+});
+$('find-all').addEventListener('click', function(){
+  var q = $('find-q').value, r = $('find-r').value; if(!q) return;
+  var ta = $('sheet-ta'), n = ta.value.split(q).length - 1;
+  if(!n){ $('find-info').textContent = '없음'; return; }
+  if(!confirm('"'+q+'"를 "'+r+'"로 '+n+'곳 바꿀까요? (저장을 눌러야 원고에 들어갑니다)')) return;
+  ta.value = ta.value.split(q).join(r);
+  $('find-info').textContent = n+'곳 바꿈'; sheetCount();
+});
+
+/* ── 문체 ── */
+function allStyles(){ return BUILTIN_STYLES.concat(lib.styles); }
+function styleOf(id){ if(!id) return null; var a = allStyles(); for(var i=0;i<a.length;i++) if(a[i].id===id) return a[i]; return null; }
+function renderStyles(){
+  var cur = B.styleId;
+  var html = '<button class="sty" data-sty="" aria-pressed="'+(!cur)+'">원고 따라</button>';
+  allStyles().forEach(function(s){
+    html += '<button class="sty'+(s.custom?' mine':'')+'" data-sty="'+esc(s.id)+'" aria-pressed="'+(s.id===cur)+'">'+esc(s.name)+'</button>';
+  });
+  $('styles').innerHTML = html;
+  var s = styleOf(cur);
+  $('sty-name').textContent = s ? s.name : '고르지 않음';
+  $('sty-desc').textContent = s ? s.summary || '' : '원고의 문체를 그대로 잇습니다. 칩을 누르면 이 책에 붙고, 지시와 같이 맨 뒤에 가서 바꿔도 캐시가 안 깨집니다.';
+  $('btn-sty-view').disabled = !s;
+  var on = $('styles').querySelector('[aria-pressed=true]');
+  if(on) on.scrollIntoView({block:'nearest', inline:'center'});
+}
+$('styles').addEventListener('click', function(ev){
+  var el = ev.target.closest('[data-sty]'); if(!el) return;
+  B.styleId = el.getAttribute('data-sty');
+  renderStyles(); persist();
+});
+$('btn-sty-view').addEventListener('click', function(){
+  var s = styleOf(B.styleId); if(!s) return;
+  if(s.custom){
+    openSheet(s.name+' (내 문체)', s.rules, '고친 지침은 이 문체를 쓰는 모든 책에 갑니다.', function(v){ s.rules = v; persist(); });
+  } else {
+    openSheet(s.name+' — 기본 문체', s.rules, '기본 문체는 그대로 두고, 저장하면 "'+s.name+' 고침"이라는 내 문체로 복제됩니다.', function(v){
+      var c = { id:'u'+uid(), name:s.name+' 고침', summary:s.summary, rules:v, custom:true, created:now() };
+      lib.styles.push(c); B.styleId = c.id; renderStyles(); persist();
+    });
+  }
+});
+$('btn-sty-new').addEventListener('click', function(){
+  var name = prompt('내 문체 이름', '내 문체');
+  if(!name) return;
+  openSheet(name+' — 지침 쓰기', '- 시점: \n- 문장 호흡: \n- 대사: \n- 금지: ', '한 줄에 규칙 하나씩. 저장하면 이 책에 바로 붙습니다.', function(v){
+    var c = { id:'u'+uid(), name:name.slice(0,20), summary:v.replace(/\s+/g,' ').slice(0,50), rules:v, custom:true, created:now() };
+    lib.styles.push(c); B.styleId = c.id; renderStyles(); persist();
+  });
+});
+
+/* ── 읽기 ── */
+function renderReader(){
+  var ms = B.texts.ms;
+  var r = $('reader'), sel = $('read-jump');
+  if(!ms.trim()){ r.innerHTML = '<div class="state">아직 읽을 원고가 없습니다.</div>'; sel.innerHTML = '<option>—</option>'; return; }
+  var eps = splitEpisodes(ms), html = '', opts = '';
+  eps.forEach(function(e, i){
+    var body = ms.slice(e.start, e.end);
+    var lines = body.split('\n');
+    var hasHead = e.title !== '앞부분' && e.title !== '원고 전체';
+    if(hasHead) lines.shift();
+    html += '<section id="ep-'+i+'">' + (hasHead ? '<h2>'+esc(e.title)+'</h2>' : '');
+    var para = [];
+    lines.forEach(function(L){
+      if(L.trim()) para.push(esc(L.trim()));
+      else if(para.length){ html += '<p>'+para.join('<br>')+'</p>'; para = []; }
+    });
+    if(para.length) html += '<p>'+para.join('<br>')+'</p>';
+    html += '</section>';
+    opts += '<option value="'+i+'">'+esc(e.title)+'</option>';
+  });
+  r.innerHTML = html; sel.innerHTML = opts;
+  applyReadLook();
+}
+function applyReadLook(){
+  $('reader').style.fontSize = (prefs.font||18)+'px';
+  $('read-night').setAttribute('aria-pressed', prefs.night ? 'true':'false');
+  document.body.classList.toggle('night', curTab==='read' && !!prefs.night);
+  document.documentElement.style.setProperty('--toph', $('top').offsetHeight+'px');
+}
+function restoreReadPos(){
+  var pos = B.readPos || 0;
+  if(pos) requestAnimationFrame(function(){ window.scrollTo(0, pos * (document.documentElement.scrollHeight - innerHeight)); });
+}
+var readT = null;
+window.addEventListener('scroll', function(){
+  if(curTab !== 'read' || !B) return;
+  clearTimeout(readT);
+  readT = setTimeout(function(){
+    var max = document.documentElement.scrollHeight - innerHeight;
+    B.readPos = max > 0 ? scrollY / max : 0;
+    var secs = document.querySelectorAll('#reader section'), topH = $('top').offsetHeight + 60, cur = 0;
+    for(var i=0;i<secs.length;i++){ if(secs[i].getBoundingClientRect().top - topH <= 0) cur = i; }
+    $('read-jump').value = String(cur);
+    persist();
+  }, 300);
+}, {passive:true});
+$('read-jump').addEventListener('change', function(){
+  var el = $('ep-'+this.value); if(!el) return;
+  window.scrollTo(0, el.getBoundingClientRect().top + scrollY - $('top').offsetHeight - 54);
+});
+$('read-minus').addEventListener('click', function(){ prefs.font = Math.max(13, (prefs.font||18)-1); applyReadLook(); savePrefs(); });
+$('read-plus').addEventListener('click', function(){ prefs.font = Math.min(30, (prefs.font||18)+1); applyReadLook(); savePrefs(); });
+$('read-night').addEventListener('click', function(){ prefs.night = !prefs.night; applyReadLook(); savePrefs(); });
+
+/* ── 서재 ── */
+function renderBooks(){
+  var books = lib.books.slice().sort(function(a,b){ return b.updated - a.updated; });
+  $('lib-count').textContent = books.length+'권';
+  $('book-list').innerHTML = books.map(function(b){
+    var eps = splitEpisodes(b.texts.ms).filter(function(e){ return e.title!=='앞부분'; }).length;
+    return '<button class="item'+(b.id===B.id?' cur':'')+'" data-book="'+esc(b.id)+'"><span class="main"><b>'+esc(b.title)+'</b><small>'+fmt(b.texts.ms.length)+'자 · '+eps+'화 · '+ymd(b.updated)+(b.styleId&&styleOf(b.styleId)?' · '+esc(styleOf(b.styleId).name):'')+'</small></span>'+(b.id===B.id?'<span class="act hint" style="margin:0">지금 책</span>':'<span class="act hint" style="margin:0">열기 ›</span>')+'</button>';
+  }).join('');
+  $('btn-bookname').textContent = B.title;
+}
+$('book-list').addEventListener('click', function(ev){
+  var el = ev.target.closest('[data-book]'); if(!el) return;
+  var id = el.getAttribute('data-book');
+  if(id === B.id){ switchTab('write'); return; }
+  if(aborter){ toast('쓰는 중에는 책을 바꿀 수 없습니다'); return; }
+  openBook(id); switchTab('write');
+});
+$('btn-newbook').addEventListener('click', function(){
+  if(aborter){ toast('쓰는 중에는 새 책을 못 엽니다'); return; }
+  var t = prompt('새 책 이름', '새 책'); if(t === null) return;
+  var b = newBook(t.trim() || '새 책', B);
+  lib.books.push(b); openBook(b.id); switchTab('ms');
+});
+$('btn-renamebook').addEventListener('click', function(){
+  var t = prompt('책 이름', B.title); if(!t || !t.trim()) return;
+  B.title = t.trim().slice(0,40); renderBooks(); persist();
+});
+$('btn-bookname').addEventListener('click', function(){ switchTab('lib'); });
+$('btn-dupbook').addEventListener('click', function(){
+  var c = fixBook(JSON.parse(JSON.stringify(B))); c.id = uid(); c.title = B.title+' 사본'; c.created = c.updated = now();
+  lib.books.push(c); renderBooks(); persist(); toast('복제했습니다');
+});
+$('btn-delbook').addEventListener('click', function(){
+  if(aborter) return;
+  if(!confirm('「'+B.title+'」('+fmt(B.texts.ms.length)+'자)을 지울까요? 되돌릴 수 없습니다. 먼저 내보내기를 권합니다.')) return;
+  lib.books = lib.books.filter(function(b){ return b.id !== B.id; });
+  if(!lib.books.length) lib.books.push(newBook('첫 책'));
+  openBook(lib.books[0].id); renderBooks();
+});
+
+/* ── 정정 대조 ── */
 function words(p){ return p.split(/\s+/).filter(Boolean); }
 function intize(arr){
-  var dict = Object.create(null), out = new Array(arr.length);
-  for(var i=0;i<arr.length;i++){ if(!(arr[i] in dict)) dict[arr[i]] = Object.keys(dict).length; out[i]=dict[arr[i]]; }
+  var dict = Object.create(null), out = new Array(arr.length), n = 0;
+  for(var i=0;i<arr.length;i++){ if(!(arr[i] in dict)) dict[arr[i]] = n++; out[i]=dict[arr[i]]; }
   return out;
 }
 function diffOps(a,b){
-  var ia = intize(a), ib = intize(b), n=a.length, m=b.length, ops=[], p=0;
+  var ia = intize(a.concat(b)), ib = ia.slice(a.length); ia = ia.slice(0, a.length);
+  var n=a.length, m=b.length, ops=[], p=0;
   while(p<n && p<m && ia[p]===ib[p]){ ops.push({t:'eq',a:p,b:p}); p++; }
   var sA=n-1, sB=m-1, tail=[];
   while(sA>=p && sB>=p && ia[sA]===ib[sB]){ tail.push({t:'eq',a:sA,b:sB}); sA--; sB--; }
@@ -769,12 +1462,10 @@ function inlineHTML(pa,pb){
   var wa=words(pa), wb=words(pb), ops=diffOps(wa,wb), html='';
   for(var i=0;i<ops.length;i++){
     var t=ops[i].t, ws=[];
-    while(i<ops.length && ops[i].t===t){ ws.push(t==='eq'? wa[ops[i].a] : (t==='del'? wa[ops[i].a] : wb[ops[i].b])); i++; }
+    while(i<ops.length && ops[i].t===t){ ws.push(t==='ins'? wb[ops[i].b] : wa[ops[i].a]); i++; }
     i--;
     var txt = esc(ws.join(' '));
-    if(t==='eq') html += txt+' ';
-    else if(t==='del') html += '<del>'+txt+'</del> ';
-    else html += '<ins>'+txt+'</ins> ';
+    html += t==='eq' ? txt+' ' : t==='del' ? '<del>'+txt+'</del> ' : '<ins>'+txt+'</ins> ';
   }
   return html.replace(/\s+$/,'');
 }
@@ -782,8 +1473,8 @@ function runDiff(){
   var ua = $('ta-before').value.split(/\n+/).map(function(s){return s.trim();}).filter(Boolean);
   var ub = $('ta-after').value.split(/\n+/).map(function(s){return s.trim();}).filter(Boolean);
   var out = $('diff-out');
-  if(!ua.length || !ub.length){ out.innerHTML = '<div class="state">두 쪽 모두 필요합니다 — [이전]과 [이후]를 각각 넣어 주세요.</div>'; return; }
-  var ops = diffOps(ua, ub), html='', changed=0, i=0;
+  if(!ua.length || !ub.length){ out.innerHTML = '<div class="state">두 칸 모두 넣어 주세요.</div>'; return; }
+  var ops = diffOps(ua, ub), html='', changed=0;
   function flush(dels, inss){
     var k = Math.min(dels.length, inss.length), w;
     for(w=0;w<k;w++){ changed++; html += '<div class="pair"><div class="l">고쳐짐</div><p>'+inlineHTML(ua[dels[w]], ub[inss[w]])+'</p></div>'; }
@@ -791,18 +1482,17 @@ function runDiff(){
     for(w=k;w<inss.length;w++){ changed++; html += '<div class="pair"><div class="l">새로 추가</div><p><ins>'+esc(ub[inss[w]])+'</ins></p></div>'; }
   }
   var dels=[], inss=[];
-  for(i=0;i<ops.length;i++){
+  for(var i=0;i<ops.length;i++){
     var o=ops[i];
     if(o.t==='eq'){ if(dels.length||inss.length) flush(dels,inss); dels=[]; inss=[]; }
     else if(o.t==='del'){ if(inss.length){ flush(dels,inss); dels=[]; inss=[]; } dels.push(o.a); }
     else { if(dels.length && inss.length>=dels.length){ flush(dels,inss); dels=[]; inss=[]; } inss.push(o.b); }
   }
   if(dels.length||inss.length) flush(dels,inss);
-  out.innerHTML = changed ? '<div class="hint" style="margin-bottom:6px">바뀐 곳 '+changed+'곳 — 취소선이 지워진 것, 밑줄이 새로 쓴 것.</div>'+html
-                          : '<div class="state">다른 곳이 없습니다 — 원고에 흔적이 없네요.</div>';
+  out.innerHTML = changed ? '<div class="hint" style="margin-bottom:6px">바뀐 곳 '+changed+'곳</div>'+html : '<div class="state">다른 곳이 없습니다.</div>';
 }
 
-/* ── 내보내기·가져오기·기타 ──────────── */
+/* ── 파일 ── */
 function download(name, text, type){
   var b = new Blob([text], {type:type||'text/plain;charset=utf-8'});
   var a = document.createElement('a');
@@ -810,155 +1500,157 @@ function download(name, text, type){
   document.body.appendChild(a); a.click();
   setTimeout(function(){ URL.revokeObjectURL(a.href); document.body.removeChild(a); }, 400);
 }
-function syncFromInputs(){
-  texts.sys = $('ta-sys').value; texts.bible = $('ta-bible').value;
-  texts.ms = $('ta-ms').value; texts.order = $('ta-order').value; texts.sens = $('ta-sens').value;
-}
-function syncToInputs(){
-  $('ta-sys').value = texts.sys; $('ta-bible').value = texts.bible;
-  $('ta-ms').value = texts.ms; $('ta-order').value = texts.order; $('ta-sens').value = texts.sens;
+function safeName(s){ return String(s).replace(/[\\/:*?"<>|\s]+/g,'_').slice(0,40) || 'wongo'; }
+var toastT = null;
+function toast(msg){
+  var t = $('toast'); t.textContent = msg; t.style.display = 'block';
+  clearTimeout(toastT); toastT = setTimeout(function(){ t.style.display = 'none'; }, 2600);
 }
 
-/* ── 초기화 & 이벤트 ────────────────── */
-restore();
-syncToInputs();
-counts(); cacheGauge(); renderLedger(); renderHistory();
-if(!texts.sys && !texts.ms){
-  $('result-box').textContent = '첫 세팅: ① API 키 입력 ② 시스템 프롬프트·설정집 채우기 ③ 원고 붙이기 ④ 지시 한 줄 → 이어 쓰기.';
-}
+/* ── 이벤트 ── */
 var deb = null;
-['ta-sys','ta-bible','ta-ms','ta-order','ta-sens'].forEach(function(id){
+['ta-sys','ta-bible','ta-order','ta-sens'].forEach(function(id){
   $(id).addEventListener('input', function(){
     syncFromInputs(); counts();
     clearTimeout(deb); deb = setTimeout(function(){ cacheGauge(); persist(); }, 350);
   });
 });
-['inp-key','chk-save','sel-model','sel-sensmodel','inp-maxtok','inp-temp','inp-target','chk-autoamount','sf-harassment','sf-hate','sf-explicit','sf-danger'].forEach(function(id){
-  $(id).addEventListener('change', persist);
+$('ta-result').addEventListener('input', function(){
+  lastResult = this.value; this.classList.toggle('muted', !this.value);
+  $('btn-append').disabled = !this.value.trim(); $('btn-copy').disabled = !this.value;
+  updateQuota(this.value);
+  clearTimeout(deb); deb = setTimeout(function(){
+    if(B.histIdx>=0 && B.history[B.histIdx]) { B.history[B.histIdx].text = $('ta-result').value; persist(); }
+  }, 600);
 });
-$('btn-write').addEventListener('click', runWrite);
+['inp-key','chk-save','sel-model','sel-sensmodel','inp-maxtok','inp-temp','inp-target','chk-autoamount','sel-send','inp-tail','sf-harassment','sf-hate','sf-explicit','sf-danger'].forEach(function(id){
+  $(id).addEventListener('change', function(){ savePrefs(); cacheGauge(); updateQuota($('ta-result').value); });
+});
+var tabs = document.querySelectorAll('.tab');
+for(var ti=0;ti<tabs.length;ti++) tabs[ti].addEventListener('click', function(){ switchTab(this.getAttribute('data-tab')); });
+
+$('btn-write').addEventListener('click', function(){ runWrite(); });
 $('btn-next').addEventListener('click', function(){
-  var std = '다음 화를 써라.';
-  if(texts.order.trim() && texts.order.trim() !== std){
-    if(!confirm('지시를 "'+std+'"로 바꿔 바로 실행할까요?')) return;
-  }
-  $('ta-order').value = std; texts.order = std;
-  counts(); persist();
+  var nums = (B.texts.ms.match(/^[ \t]*[#*]*[ \t]*(?:제[ \t]*)?(\d{1,4})[ \t]*화/gm) || []).map(function(x){ return parseInt(x.replace(/\D+/g,''),10)||0; });
+  var n = nums.length ? Math.max.apply(null, nums) + 1 : 0;
+  var std = n ? '다음 화('+n+'화)를 써라. 첫 줄에 "'+n+'화. 제목"을 붙인다.' : '다음 화를 써라.';
+  var o = B.texts.order.trim();
+  if(o && !/^다음 화/.test(o) && !confirm('지시 칸을 "'+std+'"로 바꿔 쓸까요?\n(지금 지시를 그대로 쓰려면 취소하고 "이 지시로 쓰기")')) return;
+  $('ta-order').value = std; B.texts.order = std; persist();
   runWrite();
 });
 $('btn-first').addEventListener('click', function(){
-  if(!texts.bible.trim() && !confirm('설정집이 비어 있다 — 빈 주방이면 아르곤이 되묻는 게 보통이다. 그래도 바로 실행할까요?')) return;
-  var seed = texts.ms.trim() ? '원고에 적힌 첫 줄은 씨앗이다 — 그 문장에서 이야기를 연다. ' : '원고창은 비어 있다 — 이어 쓸 것이 없으니 이야기의 처음을 직접 연다. ';
-  var first = '지금부터 제1화를 쓴다. '+seed+'묻지 말고 바로 쓴다. 설정집에 빈칸이 있으면 묻지 말고 세계관에 맞게 채워 쓴다.\n설정집과 이야기의 약속을 지킨다. 제목은 "1화. "으로 시작해 붙이고, 첫 문장부터 장면으로 시작한다 — 서론·목차·요약·작가의 말 금지. 한 화를 끝까지 완결로 쓴다.';
-  if(texts.order.trim() && texts.order.trim() !== first){
-    if(!confirm('지시를 1화용 주문으로 바꿔 바로 실행할까요?')) return;
-  }
-  $('ta-order').value = first; texts.order = first;
-  counts(); persist();
+  if(!B.texts.bible.trim() && !confirm('설정집이 비어 있습니다. 그래도 1화를 쓸까요?')) return;
+  var seed = B.texts.ms.trim() ? '원고에 적힌 첫 줄은 씨앗이다 — 그 문장에서 이야기를 연다. ' : '원고는 비어 있다 — 이야기의 처음을 직접 연다. ';
+  var first = '지금부터 제1화를 쓴다. '+seed+'묻지 말고 바로 쓴다. 설정집에 빈칸이 있으면 세계관에 맞게 채워 쓴다.\n제목은 "1화. "으로 시작해 붙이고, 첫 문장부터 장면으로 시작한다 — 서론·목차·요약·작가의 말 금지. 한 화를 끝까지 완결로 쓴다.';
+  var o = B.texts.order.trim();
+  if(o && o !== first && !confirm('지시 칸을 1화용으로 바꿔 쓸까요?')) return;
+  $('ta-order').value = first; B.texts.order = first; persist();
   runWrite();
 });
-$('btn-insert').addEventListener('click', function(){
-  var box = $('insert-box');
-  box.style.display = (box.style.display === 'none') ? '' : 'none';
-});
-$('btn-insert-ms').addEventListener('click', function(){
-  var t = $('ta-insert').value.trim();
-  if(!t) return;
-  texts.ms = (texts.ms.trim() ? texts.ms.replace(/\s+$/,'')+'\n\n' : '') + t;
-  $('ta-ms').value = texts.ms; $('ta-insert').value = '';
-  counts(); cacheGauge(); persist();
-});
-$('btn-insert-bible').addEventListener('click', function(){
-  var t = $('ta-insert').value.trim();
-  if(!t) return;
-  texts.bible = (texts.bible.trim() ? texts.bible.replace(/\s+$/,'')+'\n\n' : '') + t;
-  $('ta-bible').value = texts.bible; $('ta-insert').value = '';
-  counts(); cacheGauge(); persist();
-});
-$('btn-reroll').addEventListener('click', function(){ if(!$('btn-reroll').disabled) runWrite(); });
+$('btn-reroll').addEventListener('click', function(){ runWrite(lastOrder || {}); });
 $('btn-stop').addEventListener('click', function(){ if(aborter) aborter.abort(); });
-$('btn-skeleton').addEventListener('click', function(){
-  if(texts.sys.trim() && !confirm('시스템 프롬프트를 골격(이야기의 약속)으로 덮어쓸까요? 지금 내용은 사라집니다.')) return;
-  $('ta-sys').value = SKELETON; texts.sys = SKELETON; counts(); cacheGauge(); persist();
+$('btn-rescue-tail').addEventListener('click', function(){ runWrite({tail:true, model:lastOrder && lastOrder.model}); });
+$('btn-rescue-model').addEventListener('click', function(){ runWrite({tail:lastOrder && lastOrder.tail, model:nextModel((lastOrder && lastOrder.model) || $('sel-model').value)}); });
+$('btn-extend').addEventListener('click', runExtend);
+$('btn-append').addEventListener('click', appendResult);
+$('btn-undo-append').addEventListener('click', undoAppend);
+$('btn-copy').addEventListener('click', function(){
+  var v = $('ta-result').value; if(!v) return;
+  var done = function(){ toast('복사했습니다'); };
+  if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(v).then(done, function(){ toast('복사 못 함'); });
+  else { var t=document.createElement('textarea'); t.value=v; document.body.appendChild(t); t.select(); try{document.execCommand('copy'); done();}catch(e){} document.body.removeChild(t); }
 });
-$('btn-newbook').addEventListener('click', function(){
-  if(!confirm('새 책을 시작합니다 — 설정집·원고·장부·캐시 기록을 지우고 시스템 프롬프트는 유지합니다. 백업을 먼저 내보냈나요?')) return;
-  texts.bible=''; texts.ms=''; texts.sens=''; ledger=[]; totals={in:0,cached:0,out:0,cost:0};
-  lastPrefix=''; snap={sys:texts.sys, bible:null, ms:null}; lastResult='';
-  $('ta-bible').value=''; $('ta-ms').value=''; $('ta-sens').value='';
-  $('btn-append').disabled=true; $('btn-copy').disabled=true; $('btn-reroll').disabled=true;
-  counts(); cacheGauge(); renderLedger(); persist();
+$('btn-clearhist').addEventListener('click', function(){
+  if(!confirm('이 책의 지난 결과를 모두 지울까요?')) return;
+  B.history = []; B.histIdx = -1; renderHistory(); persist();
 });
 $('btn-sens').addEventListener('click', runSens);
-$('btn-append').addEventListener('click', function(){
-  if(!lastResult) return;
-  texts.ms = (texts.ms.trim() ? texts.ms.replace(/\s+$/,'')+'\n\n' : '') + lastResult.trim();
-  $('ta-ms').value = texts.ms; counts(); cacheGauge(); persist();
-  $('btn-append').disabled = true;
-});
-$('btn-copy').addEventListener('click', function(){
-  if(!lastResult) return;
-  var self = this;
-  function done(){ self.textContent = '복사됨'; setTimeout(function(){ self.textContent='복사'; }, 1500); }
-  if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(lastResult).then(done, function(){});
-  else{ var t=document.createElement('textarea'); t.value=lastResult; document.body.appendChild(t); t.select(); try{document.execCommand('copy'); done();}catch(e){} document.body.removeChild(t); }
-});
-$('btn-grablast').addEventListener('click', function(){
-  var t = texts.ms.trim().slice(-4000);
-  $('ta-sens').value = t; texts.sens = t; persist();
-});
+$('btn-grablast').addEventListener('click', function(){ var t = B.texts.ms.trim().slice(-4000); $('ta-sens').value = t; B.texts.sens = t; persist(); });
 $('btn-diff').addEventListener('click', runDiff);
-$('btn-extend').addEventListener('click', runExtend);
-$('btn-clearhist').addEventListener('click', function(){
-  if(!confirm('보관함의 저장된 결과를 모두 지울까요?')) return;
-  history = []; curHistIdx = -1; renderHistory(); persist();
+
+$('btn-edit-ms').addEventListener('click', function(){
+  var bookId = B.id;
+  openSheet(B.title+' — 원고 전체', B.texts.ms, '끝에 덧붙이기만 하면 캐시가 삽니다. 중간을 고치면 다음 한 번은 값이 더 듭니다.', function(v){
+    if(B.id !== bookId) return; B.texts.ms = v; counts(); cacheGauge(); renderEpisodes(); persist();
+  });
+});
+$('btn-edit-bible').addEventListener('click', function(){
+  var bookId = B.id;
+  openSheet('설정집', B.texts.bible, '설정집 중간을 고치면 다음 한 번은 캐시가 거의 다 깨집니다.', function(v){
+    if(B.id !== bookId) return; B.texts.bible = v; $('ta-bible').value = v; counts(); cacheGauge(); persist();
+  });
+});
+$('btn-edit-sys').addEventListener('click', function(){
+  var bookId = B.id;
+  openSheet('시스템 프롬프트', B.texts.sys, '맨 앞 글이라 고치면 다음 한 번은 캐시가 전부 깨집니다.', function(v){
+    if(B.id !== bookId) return; B.texts.sys = v; $('ta-sys').value = v; counts(); cacheGauge(); persist();
+  });
+});
+$('btn-insert').addEventListener('click', function(){ var b = $('insert-box'); b.style.display = b.style.display === 'none' ? '' : 'none'; });
+$('btn-insert-ms').addEventListener('click', function(){
+  var t = $('ta-insert').value.trim(); if(!t) return;
+  lastAppend = { bookId:B.id, before:B.texts.ms };
+  B.texts.ms = (B.texts.ms.trim() ? B.texts.ms.replace(/\s+$/,'')+'\n\n' : '') + t;
+  $('ta-insert').value = ''; counts(); cacheGauge(); renderEpisodes(); persist(); toast('원고 맨 뒤에 넣었습니다');
+});
+$('btn-insert-bible').addEventListener('click', function(){
+  var t = $('ta-insert').value.trim(); if(!t) return;
+  B.texts.bible = (B.texts.bible.trim() ? B.texts.bible.replace(/\s+$/,'')+'\n\n' : '') + t;
+  $('ta-bible').value = B.texts.bible; $('ta-insert').value = ''; counts(); cacheGauge(); persist(); toast('설정집 맨 뒤에 넣었습니다');
+});
+$('btn-skeleton').addEventListener('click', function(){
+  if(B.texts.sys.trim() && !confirm('시스템 프롬프트를 골격으로 덮어쓸까요?')) return;
+  $('ta-sys').value = SKELETON; B.texts.sys = SKELETON; counts(); cacheGauge(); persist();
 });
 $('btn-dl').addEventListener('click', function(){
-  if(!texts.ms.trim()){ return; }
-  download('wongo-'+new Date().toISOString().slice(0,10)+'.txt', texts.ms);
+  if(!B.texts.ms.trim()){ toast('원고가 비었습니다'); return; }
+  download(safeName(B.title)+'-'+new Date().toISOString().slice(0,10)+'.txt', B.texts.ms);
 });
 $('btn-export').addEventListener('click', function(){
-  var saveKey = $('chk-save').checked && $('inp-key').value;
-  download('jipilbang-backup.json', JSON.stringify({
-    texts:texts, ledger:ledger, totals:totals, lastPrefix:lastPrefix, snap:snap,
-    prefs:{ key:saveKey||'', save:!!saveKey, model:$('sel-model').value, sm:$('sel-sensmodel').value, mt:$('inp-maxtok').value, tp:$('inp-temp').value, sf:CATS.map(function(c){return $(SF[c]).value;}) }
-  }, null, 1), 'application/json');
+  savePrefs();
+  var p = JSON.parse(JSON.stringify(prefs)); if(!p.save) p.key = '';
+  download('jipilbang-seojae-'+new Date().toISOString().slice(0,10)+'.json', JSON.stringify({ kind:'jipilbang-lib', v:2, lib:lib, prefs:p }), 'application/json');
 });
 $('btn-import').addEventListener('click', function(){ $('file-import').click(); });
 $('file-import').addEventListener('change', function(){
-  var f = this.files[0]; if(!f) return;
+  var f = this.files[0]; if(!f) return; this.value = '';
   var r = new FileReader();
   r.onload = function(){
     try{
-      var d = JSON.parse(r.result);
-      if(d.texts) texts = d.texts;
-      if(d.ledger) ledger = d.ledger;
-      if(d.totals) totals = d.totals;
-      if(d.lastPrefix) lastPrefix = d.lastPrefix;
-      if(d.snap) snap = d.snap;
-      if(d.prefs){
-        if(d.prefs.key){ $('inp-key').value = d.prefs.key; $('chk-save').checked = !!d.prefs.save; }
-        if(d.prefs.model) $('sel-model').value = d.prefs.model;
-        if(d.prefs.sm) $('sel-sensmodel').value = d.prefs.sm;
-        if(d.prefs.mt) $('inp-maxtok').value = d.prefs.mt;
-        if(d.prefs.tp) $('inp-temp').value = d.prefs.tp;
-        if(d.prefs.sf) d.prefs.sf.forEach(function(v,i){ if(CATS[i]) $(SF[CATS[i]]).value = v; });
-      }
-      syncToInputs(); counts(); cacheGauge(); renderLedger(); persist();
-    }catch(e){ showErr('백업 파일을 읽지 못했습니다 — 형식을 확인해 주세요.'); }
+      var d = JSON.parse(r.result), added = 0;
+      if(d.kind === 'jipilbang-lib' && d.lib && Array.isArray(d.lib.books)){
+        var ids = {}; lib.books.forEach(function(b){ ids[b.id] = 1; });
+        d.lib.books.forEach(function(b){ b = fixBook(b); if(ids[b.id]){ b.id = uid(); b.title += ' (가져옴)'; } lib.books.push(b); added++; });
+        var sids = {}; lib.styles.forEach(function(s){ sids[s.id] = 1; });
+        (d.lib.styles||[]).forEach(function(s){ if(!sids[s.id]) lib.styles.push(s); });
+      } else if(d.texts){
+        var b = bookFromOld(d, f.name.replace(/\.json$/,'')); b.title = guessTitle(b) || b.title;
+        lib.books.push(b); added = 1;
+      } else throw new Error('모르는 꼴');
+      if(d.prefs && d.prefs.key && !$('inp-key').value){ $('inp-key').value = d.prefs.key; $('chk-save').checked = !!d.prefs.save; }
+      renderBooks(); persist(); renderStyles();
+      toast(added+'권을 서재에 더했습니다');
+    }catch(e){ toast('백업 파일을 읽지 못했습니다'); }
   };
   r.readAsText(f);
 });
-$('btn-reset').addEventListener('click', function(){
-  if(!confirm('원고·설정·장부를 모두 지우고 처음으로 돌아갈까요? 백업을 먼저 내보내는 걸 권합니다.')) return;
-  try{ localStorage.removeItem(LS); }catch(e){}
-  location.reload();
-});
 $('btn-clearledger').addEventListener('click', function(){
-  ledger = []; totals = { in:0, cached:0, out:0, cost:0 };
-  renderLedger(); persist();
+  B.ledger = []; B.totals = {in:0,cached:0,out:0,cost:0}; renderLedger(); persist();
 });
+$('btn-reset').addEventListener('click', function(){
+  if(!confirm('서재의 모든 책·설정을 지우고 처음으로 돌아갈까요? 되돌릴 수 없습니다.')) return;
+  lib = { books:[newBook('첫 책')], cur:null, styles:[] };
+  try{ localStorage.removeItem(LS_PREFS); localStorage.removeItem(LS_OLD); }catch(e){}
+  idbPut('lib', lib).then(function(){ location.reload(); }, function(){ location.reload(); });
+});
+window.addEventListener('keydown', function(e){
+  if(e.key === 'Escape' && $('sheet').classList.contains('on')) $('sheet-cancel').click();
+});
+window.addEventListener('beforeunload', function(){ if(saveT){ clearTimeout(saveT); flushSave(); } });
+window.addEventListener('resize', function(){ document.documentElement.style.setProperty('--toph', $('top').offsetHeight+'px'); });
 
+boot();
 })();
 </script>
 </body>
