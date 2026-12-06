@@ -139,7 +139,7 @@
   .bsug li{list-style:none;margin:6px 0}
   .bsug label{display:flex;gap:8px;align-items:flex-start;margin:0;font-size:14px;color:var(--농먹)}
   .bsug input{margin-top:5px}
-  #ta-outline{min-height:120px;font-size:15px}
+  #ta-outline,#ta-plan{min-height:120px;font-size:15px}
   .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--먹);color:var(--백지);padding:10px 16px;border-radius:99px;font-size:14px;z-index:60;display:none;max-width:90vw;text-align:center}
 </style>
 </head>
@@ -192,8 +192,19 @@
       <button class="btn" id="btn-next">다음 화</button>
       <button class="btn" id="btn-write">이 지시로 쓰기</button>
       <button class="btn ghost" id="btn-outline">개요 먼저</button>
+      <button class="btn ghost" id="btn-plan">생각 먼저</button>
       <button class="btn ghost" id="btn-first">1화</button>
       <button class="btn warn" id="btn-stop" style="display:none">■ 중지</button>
+    </div>
+    <div id="plan-box" style="display:none">
+      <label for="ta-plan">모델의 생각 — 고친 뒤 "이 생각대로 쓰기"</label>
+      <textarea id="ta-plan"></textarea>
+      <div class="btnrow">
+        <button class="btn small" id="btn-plan-write">이 생각대로 쓰기</button>
+        <button class="btn ghost small" id="btn-plan-again">생각 다시</button>
+        <button class="btn ghost small" id="btn-plan-clear">생각 지우기</button>
+      </div>
+      <div class="hint">고친 생각이 있는 동안에는 "다음 화"·"이 지시로 쓰기"도 이 생각을 따라 씁니다. 원고에 덧붙이면 비워집니다. 사고 방식을 골라 두면 그 방식대로 생각합니다.</div>
     </div>
     <div id="outline-box" style="display:none">
       <label for="ta-outline">이번 화 개요 — 고친 뒤 "개요대로 쓰기"</label>
@@ -419,7 +430,16 @@
       <option value="canon">정본 대조 — 설정집·원고와 어긋남 찾기</option>
       <option value="beat">비트 설계 — 문제→반응→결정→행동→결과</option>
       <option value="cliche">상투 걸러내기 — 뻔한 전개·표현 피하기</option>
+      <option value="mine">내 방식 — 직접 적기</option>
+      <optgroup label="내가 만든 사고 방식" id="mind-custom"></optgroup>
     </select>
+    <div id="mind-edit" style="display:none">
+      <label for="ta-mind" style="margin-top:8px">생각할 것 <span class="n" id="mind-state"></span></label>
+      <textarea id="ta-mind" style="min-height:120px" placeholder="한 줄에 하나씩. 예:&#10;- 이 장면에서 독자가 궁금해할 것 하나&#10;- 그 답을 이번 화에서 얼마나 보여 줄지"></textarea>
+      <div class="btnrow"><button class="btn ghost small" id="btn-mind-big">크게 고치기</button><button class="btn ghost small" id="btn-mind-reset">기본으로 되돌리기</button><button class="btn ghost small" id="btn-mind-rename">이름 바꾸기</button><button class="btn ghost small" id="btn-mind-del">지우기</button></div>
+    </div>
+    <div class="btnrow"><button class="btn ghost small" id="btn-mind-new">+ 새 사고 방식</button><button class="btn ghost small" id="btn-mind-fromsys">시스템 프롬프트로 새 사고 방식</button></div>
+    <div class="hint">목록이든 긴 프롬프트든 그대로 넣으면 됩니다. 모델은 쓰기 전에 생각하는 단계에서 그 글대로 생각합니다.</div>
     <label style="display:flex;align-items:center;gap:6px;font-size:13px;margin-top:10px"><input type="checkbox" id="chk-thought">쓰는 동안 생각 요약 보기 (결과 칸 아래, 영어로 옴)</label>
     <div class="hint">사고 방식은 모델이 본문을 쓰기 전 생각하는 단계에서 무엇을 정리할지 정합니다. 정리한 것은 본문에 안 나옵니다. 【문체】 뒤, 【지시】 앞에 붙어서 바꿔도 원고 캐시는 그대로입니다. 생각 양이 "낮게"여도 따릅니다(2026-12-06 카본·네온 실측).</div>
     <div class="hint">카본·네온은 쓰기 전에 생각하고, 생각한 토큰도 출력 한도에서 깎입니다. 한도가 낮으면 글이 중간에 끊기거나 비어 옵니다. 모델 최대치보다 크게 넣으면 최대치로 맞춥니다(카본·아르곤 32,768, 네온·플래시 65,536).</div>
@@ -682,7 +702,7 @@ var prefs = {};
 
 function newBook(title, from){
   return { id:uid(), title:title||'새 책', created:now(), updated:now(),
-    texts:{ sys:from?from.texts.sys:SKELETON, bible:'', ms:'', order:'', sens:'', outline:'' },
+    texts:{ sys:from?from.texts.sys:SKELETON, bible:'', ms:'', order:'', sens:'', outline:'', plan:'' },
     styleId: from ? from.styleId||'' : '',
     lastPrefix:'', snap:{sys:null,bible:null,ms:null}, history:[], histIdx:-1,
     ledger:[], totals:{in:0,cached:0,out:0,cost:0}, readPos:0, recaps:{}, versions:[] };
@@ -701,6 +721,7 @@ function fixBook(b){
   b.recaps = (b.recaps && typeof b.recaps==='object') ? b.recaps : {};
   b.versions = Array.isArray(b.versions) ? b.versions : [];
   if(typeof b.texts.outline !== 'string') b.texts.outline = '';
+  if(typeof b.texts.plan !== 'string') b.texts.plan = '';
   b.title = b.title || '이름 없는 책';
   b.created = b.created || now(); b.updated = b.updated || now();
   if(!b.id) b.id = uid();
@@ -769,7 +790,7 @@ function savePrefs(){
     model:$('sel-model').value, sm:$('sel-sensmodel').value,
     mt:$('inp-maxtok').value, tp:$('inp-temp').value,
     tgt:$('inp-target').value, aa:$('chk-autoamount').checked,
-    bsug:$('chk-bsug').checked, send:$('sel-send').value, tail:$('inp-tail').value, keep:$('inp-keep').value, think:$('sel-think').value, mind:$('sel-mind').value, thought:$('chk-thought').checked,
+    bsug:$('chk-bsug').checked, send:$('sel-send').value, tail:$('inp-tail').value, keep:$('inp-keep').value, think:$('sel-think').value, mind:$('sel-mind').value, mindEdits: prefs.mindEdits||{}, myMinds: prefs.myMinds||[], thought:$('chk-thought').checked,
     sf: CATS.map(function(c){ return $(SF[c]).value; }),
     font: prefs.font||18, night: !!prefs.night, tab: prefs.tab||'write' };
   try{ localStorage.setItem(LS_PREFS, JSON.stringify(prefs)); }catch(e){}
@@ -791,7 +812,11 @@ function applyPrefs(p){
   if(p.keep) $('inp-keep').value = p.keep;
   if(p.bsug !== undefined) $('chk-bsug').checked = !!p.bsug;
   if(p.think) $('sel-think').value = p.think;
-  if(p.mind && (p.mind==='off' || MINDS[p.mind])) $('sel-mind').value = p.mind;
+  prefs.mindEdits = (p.mindEdits && typeof p.mindEdits==='object') ? p.mindEdits : {};
+  prefs.myMinds = Array.isArray(p.myMinds) ? p.myMinds.filter(function(m){ return m && m.id; }) : [];
+  renderMindOptions();
+  if(p.mind && (p.mind==='off' || mindOf(p.mind))) $('sel-mind').value = p.mind;
+  renderMind();
   if(p.thought !== undefined) $('chk-thought').checked = !!p.thought;
   if(p.sf) p.sf.forEach(function(v,i){ if(CATS[i]) $(SF[CATS[i]]).value = v; });
   prefs.font = p.font || 18; prefs.night = !!p.night; prefs.tab = p.tab || 'write';
@@ -863,12 +888,13 @@ function openBook(id, quiet){
 }
 function syncFromInputs(){
   B.texts.sys = $('ta-sys').value; B.texts.bible = $('ta-bible').value;
-  B.texts.order = $('ta-order').value; B.texts.sens = $('ta-sens').value; B.texts.outline = $('ta-outline').value;
+  B.texts.order = $('ta-order').value; B.texts.sens = $('ta-sens').value; B.texts.outline = $('ta-outline').value; B.texts.plan = $('ta-plan').value;
 }
 function syncToInputs(){
   $('ta-sys').value = B.texts.sys; $('ta-bible').value = B.texts.bible;
   $('ta-order').value = B.texts.order; $('ta-sens').value = B.texts.sens;
   $('ta-outline').value = B.texts.outline || ''; $('outline-box').style.display = B.texts.outline ? '' : 'none';
+  $('ta-plan').value = B.texts.plan || ''; $('plan-box').style.display = B.texts.plan ? '' : 'none';
 }
 
 /* ── 탭 ── */
@@ -934,11 +960,50 @@ var MINDS = {
   char:{ name:'인물 먼저', rules:'- 시점 인물이 이 장면에서 원하는 것\n- 그것을 막는 것(사람, 사정, 자기 안의 것)\n- 인물이 내리는 선택과 그 까닭(성격·처지·지금 아는 것 안에서)\n- 조연 각자가 이 장면에서 원하는 것' },
   canon:{ name:'정본 대조', rules:'- 【원고】 마지막 지점의 시간·장소·누가 있는지\n- 이번에 쓸 내용에 걸리는 【설정집】 항목(이름·호칭·말투·능력의 한계·물건)\n- 인물마다 지금 아는 것과 모르는 것\n- 어긋날 위험이 있는 곳과 피하는 법' },
   beat:{ name:'비트 설계', rules:'- 이번 장면을 비트로 나눈다: 문제 발견 → 반응 → 고민 → 결정 → 행동 → 결과\n- 비트마다 한 줄로 무엇이 바뀌는지\n- 결정과 그 이유가 빠진 비트가 없는지\n- 어디서 멈출지(지시가 정한 범위의 끝)' },
+  mine:{ name:'내 방식', rules:'' },
   cliche:{ name:'상투 걸러내기', rules:'- 독자가 가장 먼저 떠올릴 뻔한 전개 하나와, 그 대신 인물에게서 나오는 다른 길\n- 감정을 대사로 설명하려는 곳과, 행동·사물로 바꾸는 법\n- 쓰지 않을 상투 표현(심장이 쿵, 피식 웃었다, 입꼬리가 올라갔다, 눈시울이 붉어졌다 등)' }
 };
-function mindBlock(){
-  var m = MINDS[$('sel-mind').value];
-  return m ? '\n\n【생각하는 법 — '+m.name+'】\n본문을 쓰기 전에 생각하는 단계에서 아래를 정리하라. 정리한 것은 답에 쓰지 마라.\n'+m.rules : '';
+/* 사용자가 고친 사고 방식 글: prefs.mindEdits[키]. 없으면 기본 글 */
+/* 내가 만든 사고 방식: prefs.myMinds = [{id,name,rules}], 값은 'u_'+id */
+function myMind(k){
+  if(typeof k !== 'string' || k.indexOf('u_') !== 0) return null;
+  var id = k.slice(2), L = prefs.myMinds || [];
+  for(var i=0;i<L.length;i++) if(L[i].id === id) return L[i];
+  return null;
+}
+function mindOf(k){ return MINDS[k] || myMind(k); }
+function mindRules(k){
+  var u = myMind(k); if(u) return u.rules || '';
+  var e = prefs.mindEdits || {};
+  return typeof e[k] === 'string' ? e[k] : (MINDS[k] ? MINDS[k].rules : '');
+}
+function setMindRules(k, v){
+  var u = myMind(k);
+  if(u) u.rules = v;
+  else if(MINDS[k]){ prefs.mindEdits = prefs.mindEdits || {}; prefs.mindEdits[k] = v; }
+}
+function renderMindOptions(){
+  var g = $('mind-custom'), cur = $('sel-mind').value, L = prefs.myMinds || [];
+  g.innerHTML = L.map(function(m){ return '<option value="u_'+esc(m.id)+'">'+esc(m.name)+'</option>'; }).join('');
+  g.style.display = L.length ? '' : 'none';
+  if(mindOf(cur) || cur === 'off') $('sel-mind').value = cur;
+}
+function renderMind(){
+  var k = $('sel-mind').value, on = !!mindOf(k), mine = !!myMind(k);
+  $('mind-edit').style.display = on ? '' : 'none';
+  if(!on) return;
+  var edited = !mine && typeof (prefs.mindEdits||{})[k] === 'string';
+  if(document.activeElement !== $('ta-mind')) $('ta-mind').value = mindRules(k);
+  $('btn-mind-reset').style.display = (k !== 'mine' && edited) ? '' : 'none';
+  $('btn-mind-rename').style.display = mine ? '' : 'none';
+  $('btn-mind-del').style.display = mine ? '' : 'none';
+  var len = mindRules(k).trim().length;
+  $('mind-state').textContent = (k === 'mine' || mine) ? (len ? fmt(len)+'자' : '비어 있으면 안 붙습니다') : (edited ? '고침' : '기본');
+}
+function mindBlock(forPlan){
+  var k = $('sel-mind').value, m = mindOf(k), r = m ? mindRules(k).trim() : '';
+  if(r && forPlan) return '\n\n【생각하는 법 — '+m.name+'】\n이번에는 아래 지침대로 생각한 것을 답으로 써라.\n'+r;
+  return r ? '\n\n【생각하는 법 — '+m.name+'】\n본문을 쓰기 전에 생각하는 단계에서 아래 지침대로 생각하라. 그 생각은 답에 쓰지 마라.\n'+r : '';
 }
 function showThought(t){
   var box = $('thought-box'); if(!box) return;
@@ -970,7 +1035,8 @@ function cacheGauge(){
   var s = msToSend();
   $('est').textContent = '보낼 분량 ≈ '+fmt(p.length + B.texts.order.length)+'자';
   $('sendinfo').textContent = '모델 '+MODEL_NAME[$('sel-model').value]+' · 생각 '+$('sel-think').selectedOptions[0].textContent.split(' ')[0]
-    + (MINDS[$('sel-mind').value] ? ' · 사고 '+MINDS[$('sel-mind').value].name : '')
+    + (mindOf($('sel-mind').value) && mindRules($('sel-mind').value).trim() ? ' · 사고 '+mindOf($('sel-mind').value).name : '')
+    + (B.texts.plan && B.texts.plan.trim() ? ' · 고친 생각 따름' : '')
     + (s.recap ? ' · 옛 '+s.recap+'화는 요약'+(s.made<s.recap?'(빠진 '+(s.recap-s.made)+'화는 쓰기 전에 만듦)':'')+', 최근 '+(parseInt($('inp-keep').value,10)||3)+'화는 원문'
       : s.cut ? ' · 원고 끝 '+fmt(s.text.length)+'자만 보냄' : ' · 원고 전부 보냄(캐시)');
   renderRecaps();
@@ -1142,7 +1208,7 @@ function renderLedger(){
 
 /* ── 진행 표시 ── */
 function busy(on, label){
-  ['btn-write','btn-next','btn-first','btn-outline','btn-outline-write','btn-outline-again','btn-part','sheet-part','btn-sens','btn-reroll','btn-extend','btn-append','btn-rescue-tail','btn-rescue-model'].forEach(function(id){ $(id).disabled = on; });
+  ['btn-write','btn-next','btn-first','btn-outline','btn-outline-write','btn-outline-again','btn-plan','btn-plan-write','btn-plan-again','btn-part','sheet-part','btn-sens','btn-reroll','btn-extend','btn-append','btn-rescue-tail','btn-rescue-model'].forEach(function(id){ $(id).disabled = on; });
   if(on){
     busyStart = now(); liveChars = 0;
     $('btn-stop').style.display = '';
@@ -1289,7 +1355,7 @@ function runWrite(opt){
   }
   if(!$('inp-key').value.trim()){ showErr('API 키가 없습니다 — 설정 탭에서 넣어 주세요.'); return; }
   if(!B.texts.order.trim()){
-    if(opt.outline){ B.texts.order = nextOrder(); $('ta-order').value = B.texts.order; }
+    if(opt.outline || opt.plan){ B.texts.order = nextOrder(); $('ta-order').value = B.texts.order; }
     else { showErr('지시가 비어 있습니다 — "다음 화를 써라" 한 줄이면 됩니다. 아니면 "다음 화" 단추를.'); return; }
   }
   var forceTail = !!opt.tail;
@@ -1301,12 +1367,17 @@ function runWrite(opt){
   }
   if(opt.outline){
     orderText = B.texts.order.trim() + '\n\n지금은 본문을 쓰지 말고 이번 화의 개요만 써라. 장면 3~6개를 번호로 적고, 장면마다 1~2줄(누가·어디서·무엇을 하고 어떻게 끝나는지). 앞 화에서 이어지는 고리와 이번 화의 끝 장면을 꼭 넣어라. 개요 말고 다른 말은 쓰지 마라.';
-  } else if(B.texts.outline.trim()){
-    orderText += '\n\n【이번 화 개요 — 이 순서와 내용대로 쓴다】\n' + B.texts.outline.trim();
+  } else if(opt.plan){
+    orderText = B.texts.order.trim() + '\n\n지금은 본문을 쓰지 마라. 이 지시대로 쓰기 전에 할 생각만 글로 써라.' + (mindRules($('sel-mind').value).trim() ? ' 위 【생각하는 법】을 따른다.' : ' 시점 인물이 원하는 것, 그것을 막는 것, 인물의 선택과 까닭, 장면의 흐름과 끝나는 지점을 정리한다.') + ' 사용자가 이 생각을 읽고 고친 뒤 그대로 본문을 쓰게 하므로, 한 줄에 한 가지씩 알아보기 쉽게 쓴다. 생각 말고 다른 말은 쓰지 마라.';
+  } else {
+    if(B.texts.outline.trim()) orderText += '\n\n【이번 화 개요 — 이 순서와 내용대로 쓴다】\n' + B.texts.outline.trim();
+    if(B.texts.plan.trim()) orderText += '\n\n【미리 한 생각 — 사용자가 읽고 고친 것. 이 생각대로 쓴다】\n' + B.texts.plan.trim();
   }
-  var prompt = prefix + styleBlock() + mindBlock() + '\n\n【지시】\n' + orderText;
+  var mb = opt.plan ? mindBlock(true) : (B.texts.plan.trim() ? '' : mindBlock());
+  var prompt = prefix + styleBlock() + mb + '\n\n【지시】\n' + orderText;
   var model = opt.model || $('sel-model').value;
   if(opt.outline) return runOutlineCall(model, prompt, prefix, forceTail, opt);
+  if(opt.plan) return runPlanCall(model, prompt, prefix, forceTail, opt);
   lastOrder = {tail:forceTail, model:opt.model||null};
   aborter = new AbortController();
   busy(true, MODEL_NAME[model]+' 쓰는');
@@ -1370,6 +1441,27 @@ function runOutlineCall(model, prompt, prefix, forceTail, opt){
       if(!out.text) showErr('개요가 비어 왔습니다'+(out.fin?' ('+out.fin+')':''), true);
       if(!forceTail && !opt.model){ B.lastPrefix = prefix; B.snap = { sys:B.texts.sys, bible:B.texts.bible, ms:B.texts.ms }; }
       addLedger('개요', model, u, secs);
+      cacheGauge(); persist();
+    }).catch(function(e){ busy(false); showErr(String(e && (e.msg || e.message) || e), true); });
+}
+
+function runPlanCall(model, prompt, prefix, forceTail, opt){
+  aborter = new AbortController();
+  busy(true, '생각 쓰는');
+  $('plan-box').style.display = '';
+  $('ta-plan').value = '';
+  $('ta-plan').placeholder = '생각을 받는 중…';
+  var t0 = now();
+  return streamOrPlain(model, prompt, function(txt){ liveChars = txt.length; $('ta-plan').value = txt; })
+    .then(function(out){
+      busy(false);
+      $('ta-plan').value = out.text || '';
+      B.texts.plan = out.text || '';
+      var secs = Math.round((now()-t0)/1000), u = out.u||{};
+      $('usage-line').textContent = '생각 · '+usageText(u, secs);
+      if(!out.text) showErr('생각이 비어 왔습니다'+(out.fin?' ('+out.fin+')':'')+(out.fin==='SAFETY'?safetyWhy(out.ratings):''), true);
+      if(!forceTail && !opt.model){ B.lastPrefix = prefix; B.snap = { sys:B.texts.sys, bible:B.texts.bible, ms:B.texts.ms }; }
+      addLedger('생각', model, u, secs);
       cacheGauge(); persist();
     }).catch(function(e){ busy(false); showErr(String(e && (e.msg || e.message) || e), true); });
 }
@@ -1652,6 +1744,7 @@ function appendResult(){
   setMs((B.texts.ms.trim() ? B.texts.ms.replace(/\s+$/,'')+'\n\n' : '') + t, '덧붙이기 전');
   if(B.histIdx>=0 && B.history[B.histIdx]) B.history[B.histIdx].text = t;   /* 결과 칸에서 고친 것도 보관 */
   if(B.texts.outline){ B.texts.outline = ''; $('ta-outline').value = ''; $('outline-box').style.display = 'none'; }
+  if(B.texts.plan){ B.texts.plan = ''; $('ta-plan').value = ''; $('plan-box').style.display = 'none'; }
   persist();
   $('btn-append').disabled = true;
   if($('chk-bsug').checked && $('inp-key').value.trim()) suggestBible(t, lastEpTitle(t));
@@ -2031,7 +2124,7 @@ function toast(msg){
 
 /* ── 이벤트 ── */
 var deb = null;
-['ta-sys','ta-bible','ta-order','ta-sens','ta-outline'].forEach(function(id){
+['ta-sys','ta-bible','ta-order','ta-sens','ta-outline','ta-plan'].forEach(function(id){
   $(id).addEventListener('input', function(){
     syncFromInputs(); counts();
     clearTimeout(deb); deb = setTimeout(function(){ cacheGauge(); persist(); }, 350);
@@ -2048,6 +2141,50 @@ $('ta-result').addEventListener('input', function(){
 ['inp-key','chk-save','sel-model','sel-sensmodel','inp-maxtok','inp-temp','inp-target','chk-autoamount','sel-send','inp-tail','inp-keep','chk-bsug','sel-think','sel-mind','chk-thought','sf-harassment','sf-hate','sf-explicit','sf-danger'].forEach(function(id){
   $(id).addEventListener('change', function(){ savePrefs(); cacheGauge(); updateQuota($('ta-result').value); });
 });
+$('sel-mind').addEventListener('change', renderMind);
+$('ta-mind').addEventListener('input', function(){
+  var k = $('sel-mind').value; if(!mindOf(k)) return;
+  setMindRules(k, this.value);
+  savePrefs(); cacheGauge(); renderMind();
+});
+function addMind(name, rules){
+  var m = { id:uid(), name:name, rules:rules||'' };
+  prefs.myMinds = prefs.myMinds || []; prefs.myMinds.push(m);
+  renderMindOptions(); $('sel-mind').value = 'u_'+m.id;
+  savePrefs(); cacheGauge(); renderMind();
+  return m;
+}
+$('btn-mind-new').addEventListener('click', function(){
+  var n = prompt('새 사고 방식 이름', '내 사고 방식 '+((prefs.myMinds||[]).length+1)); if(!n || !n.trim()) return;
+  addMind(n.trim(), ''); $('btn-mind-big').click();
+});
+$('btn-mind-fromsys').addEventListener('click', function(){
+  if(!B.texts.sys.trim()){ toast('시스템 프롬프트가 비어 있습니다'); return; }
+  var n = prompt('새 사고 방식 이름 (지금 책의 시스템 프롬프트를 통째로 넣습니다)', B.title+' 프롬프트'); if(!n || !n.trim()) return;
+  addMind(n.trim(), B.texts.sys); toast('시스템 프롬프트를 사고 방식으로 넣었습니다');
+});
+$('btn-mind-big').addEventListener('click', function(){
+  var k = $('sel-mind').value, m = mindOf(k); if(!m) return;
+  openSheet('사고 방식 — '+m.name, mindRules(k), '프롬프트를 통째로 붙여 넣어도 됩니다. 【지시】 바로 앞에 붙어서 바꿔도 원고 캐시는 그대로입니다.', function(v){
+    setMindRules(k, v); $('ta-mind').value = v; savePrefs(); cacheGauge(); renderMind();
+  });
+});
+$('btn-mind-rename').addEventListener('click', function(){
+  var m = myMind($('sel-mind').value); if(!m) return;
+  var n = prompt('새 이름', m.name); if(!n || !n.trim()) return;
+  m.name = n.trim(); var k = $('sel-mind').value; renderMindOptions(); $('sel-mind').value = k; savePrefs(); cacheGauge(); renderMind();
+});
+$('btn-mind-del').addEventListener('click', function(){
+  var m = myMind($('sel-mind').value); if(!m) return;
+  if(!confirm('「'+m.name+'」 사고 방식을 지울까요?')) return;
+  prefs.myMinds = prefs.myMinds.filter(function(x){ return x !== m; });
+  renderMindOptions(); $('sel-mind').value = 'off'; savePrefs(); cacheGauge(); renderMind(); toast('지웠습니다');
+});
+$('btn-mind-reset').addEventListener('click', function(){
+  var k = $('sel-mind').value;
+  if(prefs.mindEdits) delete prefs.mindEdits[k];
+  $('ta-mind').value = mindRules(k); savePrefs(); cacheGauge(); renderMind(); toast('기본 글로 되돌렸습니다');
+});
 var tabs = document.querySelectorAll('.tab');
 for(var ti=0;ti<tabs.length;ti++) tabs[ti].addEventListener('click', function(){ switchTab(this.getAttribute('data-tab')); });
 
@@ -2055,6 +2192,10 @@ $('btn-write').addEventListener('click', function(){ runWrite(); });
 $('btn-outline').addEventListener('click', function(){ runWrite({outline:true}); });
 $('btn-outline-again').addEventListener('click', function(){ runWrite({outline:true}); });
 $('btn-outline-write').addEventListener('click', function(){ B.texts.outline = $('ta-outline').value; runWrite(); });
+$('btn-plan').addEventListener('click', function(){ runWrite({plan:true}); });
+$('btn-plan-again').addEventListener('click', function(){ runWrite({plan:true}); });
+$('btn-plan-write').addEventListener('click', function(){ B.texts.plan = $('ta-plan').value; runWrite(); });
+$('btn-plan-clear').addEventListener('click', function(){ B.texts.plan = ''; $('ta-plan').value = ''; $('plan-box').style.display = 'none'; cacheGauge(); persist(); });
 $('btn-outline-clear').addEventListener('click', function(){ B.texts.outline = ''; $('ta-outline').value = ''; $('outline-box').style.display = 'none'; persist(); });
 $('btn-next').addEventListener('click', function(){
   var std = nextOrder();
