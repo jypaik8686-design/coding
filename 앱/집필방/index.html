@@ -1086,9 +1086,12 @@ function looksRefusal(t){
   t = (t||'').trim();
   return !!t && t.length < 1500 && REFUSE_RE.test(t.slice(0, 400));
 }
+/* 문체 규칙 속 예시(맨드레이크, 0.5초, 엄마 잔소리…)를 본문에 그대로 베끼던 것을 막는 줄.
+   2026-12-06 카본: 띄우고 떨구기 3번 중 3번 예시 소재가 본문에 나옴 → 이 줄을 붙이니 3번 중 0번 */
+var STYLE_GUARD = '아래 규칙 속 예시(괄호·따옴표 안의 낱말, 숫자, 소재)는 문장의 꼴을 보이려는 것이다. 그 낱말과 소재를 본문에 가져오지 말고, 이 이야기의 인물·사물·상황으로 바꿔 같은 꼴만 살려라.\n';
 function styleBlock(){
   var s = styleOf(B.styleId);
-  return s ? '\n\n【문체 — '+s.name+'】\n'+s.rules : '';
+  return s ? '\n\n【문체 — '+s.name+'】\n'+STYLE_GUARD+s.rules : '';
 }
 function commonPrefixLen(a,b){
   var n = Math.min(a.length,b.length), i=0;
