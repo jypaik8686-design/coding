@@ -419,7 +419,13 @@
       <option value="canon">정본 대조 — 설정집·원고와 어긋남 찾기</option>
       <option value="beat">비트 설계 — 문제→반응→결정→행동→결과</option>
       <option value="cliche">상투 걸러내기 — 뻔한 전개·표현 피하기</option>
+      <option value="mine">내 방식 — 직접 적기</option>
     </select>
+    <div id="mind-edit" style="display:none">
+      <label for="ta-mind" style="margin-top:8px">생각할 것 <span class="n" id="mind-state"></span></label>
+      <textarea id="ta-mind" style="min-height:120px" placeholder="한 줄에 하나씩. 예:&#10;- 이 장면에서 독자가 궁금해할 것 하나&#10;- 그 답을 이번 화에서 얼마나 보여 줄지"></textarea>
+      <div class="btnrow"><button class="btn ghost small" id="btn-mind-reset">기본으로 되돌리기</button></div>
+    </div>
     <label style="display:flex;align-items:center;gap:6px;font-size:13px;margin-top:10px"><input type="checkbox" id="chk-thought">쓰는 동안 생각 요약 보기 (결과 칸 아래, 영어로 옴)</label>
     <div class="hint">사고 방식은 모델이 본문을 쓰기 전 생각하는 단계에서 무엇을 정리할지 정합니다. 정리한 것은 본문에 안 나옵니다. 【문체】 뒤, 【지시】 앞에 붙어서 바꿔도 원고 캐시는 그대로입니다. 생각 양이 "낮게"여도 따릅니다(2026-12-06 카본·네온 실측).</div>
     <div class="hint">카본·네온은 쓰기 전에 생각하고, 생각한 토큰도 출력 한도에서 깎입니다. 한도가 낮으면 글이 중간에 끊기거나 비어 옵니다. 모델 최대치보다 크게 넣으면 최대치로 맞춥니다(카본·아르곤 32,768, 네온·플래시 65,536).</div>
@@ -769,7 +775,7 @@ function savePrefs(){
     model:$('sel-model').value, sm:$('sel-sensmodel').value,
     mt:$('inp-maxtok').value, tp:$('inp-temp').value,
     tgt:$('inp-target').value, aa:$('chk-autoamount').checked,
-    bsug:$('chk-bsug').checked, send:$('sel-send').value, tail:$('inp-tail').value, keep:$('inp-keep').value, think:$('sel-think').value, mind:$('sel-mind').value, thought:$('chk-thought').checked,
+    bsug:$('chk-bsug').checked, send:$('sel-send').value, tail:$('inp-tail').value, keep:$('inp-keep').value, think:$('sel-think').value, mind:$('sel-mind').value, mindEdits: prefs.mindEdits||{}, thought:$('chk-thought').checked,
     sf: CATS.map(function(c){ return $(SF[c]).value; }),
     font: prefs.font||18, night: !!prefs.night, tab: prefs.tab||'write' };
   try{ localStorage.setItem(LS_PREFS, JSON.stringify(prefs)); }catch(e){}
@@ -791,7 +797,9 @@ function applyPrefs(p){
   if(p.keep) $('inp-keep').value = p.keep;
   if(p.bsug !== undefined) $('chk-bsug').checked = !!p.bsug;
   if(p.think) $('sel-think').value = p.think;
+  prefs.mindEdits = (p.mindEdits && typeof p.mindEdits==='object') ? p.mindEdits : {};
   if(p.mind && (p.mind==='off' || MINDS[p.mind])) $('sel-mind').value = p.mind;
+  renderMind();
   if(p.thought !== undefined) $('chk-thought').checked = !!p.thought;
   if(p.sf) p.sf.forEach(function(v,i){ if(CATS[i]) $(SF[CATS[i]]).value = v; });
   prefs.font = p.font || 18; prefs.night = !!p.night; prefs.tab = p.tab || 'write';
@@ -934,11 +942,26 @@ var MINDS = {
   char:{ name:'인물 먼저', rules:'- 시점 인물이 이 장면에서 원하는 것\n- 그것을 막는 것(사람, 사정, 자기 안의 것)\n- 인물이 내리는 선택과 그 까닭(성격·처지·지금 아는 것 안에서)\n- 조연 각자가 이 장면에서 원하는 것' },
   canon:{ name:'정본 대조', rules:'- 【원고】 마지막 지점의 시간·장소·누가 있는지\n- 이번에 쓸 내용에 걸리는 【설정집】 항목(이름·호칭·말투·능력의 한계·물건)\n- 인물마다 지금 아는 것과 모르는 것\n- 어긋날 위험이 있는 곳과 피하는 법' },
   beat:{ name:'비트 설계', rules:'- 이번 장면을 비트로 나눈다: 문제 발견 → 반응 → 고민 → 결정 → 행동 → 결과\n- 비트마다 한 줄로 무엇이 바뀌는지\n- 결정과 그 이유가 빠진 비트가 없는지\n- 어디서 멈출지(지시가 정한 범위의 끝)' },
+  mine:{ name:'내 방식', rules:'' },
   cliche:{ name:'상투 걸러내기', rules:'- 독자가 가장 먼저 떠올릴 뻔한 전개 하나와, 그 대신 인물에게서 나오는 다른 길\n- 감정을 대사로 설명하려는 곳과, 행동·사물로 바꾸는 법\n- 쓰지 않을 상투 표현(심장이 쿵, 피식 웃었다, 입꼬리가 올라갔다, 눈시울이 붉어졌다 등)' }
 };
+/* 사용자가 고친 사고 방식 글: prefs.mindEdits[키]. 없으면 기본 글 */
+function mindRules(k){
+  var e = prefs.mindEdits || {};
+  return typeof e[k] === 'string' ? e[k] : (MINDS[k] ? MINDS[k].rules : '');
+}
+function renderMind(){
+  var k = $('sel-mind').value, on = !!MINDS[k];
+  $('mind-edit').style.display = on ? '' : 'none';
+  if(!on) return;
+  var edited = typeof (prefs.mindEdits||{})[k] === 'string';
+  if(document.activeElement !== $('ta-mind')) $('ta-mind').value = mindRules(k);
+  $('btn-mind-reset').style.display = (k !== 'mine' && edited) ? '' : 'none';
+  $('mind-state').textContent = k === 'mine' ? (mindRules(k).trim() ? '' : '비어 있으면 안 붙습니다') : (edited ? '고침' : '기본');
+}
 function mindBlock(){
-  var m = MINDS[$('sel-mind').value];
-  return m ? '\n\n【생각하는 법 — '+m.name+'】\n본문을 쓰기 전에 생각하는 단계에서 아래를 정리하라. 정리한 것은 답에 쓰지 마라.\n'+m.rules : '';
+  var k = $('sel-mind').value, m = MINDS[k], r = m ? mindRules(k).trim() : '';
+  return r ? '\n\n【생각하는 법 — '+m.name+'】\n본문을 쓰기 전에 생각하는 단계에서 아래를 정리하라. 정리한 것은 답에 쓰지 마라.\n'+r : '';
 }
 function showThought(t){
   var box = $('thought-box'); if(!box) return;
@@ -2047,6 +2070,18 @@ $('ta-result').addEventListener('input', function(){
 });
 ['inp-key','chk-save','sel-model','sel-sensmodel','inp-maxtok','inp-temp','inp-target','chk-autoamount','sel-send','inp-tail','inp-keep','chk-bsug','sel-think','sel-mind','chk-thought','sf-harassment','sf-hate','sf-explicit','sf-danger'].forEach(function(id){
   $(id).addEventListener('change', function(){ savePrefs(); cacheGauge(); updateQuota($('ta-result').value); });
+});
+$('sel-mind').addEventListener('change', renderMind);
+$('ta-mind').addEventListener('input', function(){
+  var k = $('sel-mind').value; if(!MINDS[k]) return;
+  prefs.mindEdits = prefs.mindEdits || {};
+  prefs.mindEdits[k] = this.value;
+  savePrefs(); cacheGauge(); renderMind();
+});
+$('btn-mind-reset').addEventListener('click', function(){
+  var k = $('sel-mind').value;
+  if(prefs.mindEdits) delete prefs.mindEdits[k];
+  $('ta-mind').value = mindRules(k); savePrefs(); cacheGauge(); renderMind(); toast('기본 글로 되돌렸습니다');
 });
 var tabs = document.querySelectorAll('.tab');
 for(var ti=0;ti<tabs.length;ti++) tabs[ti].addEventListener('click', function(){ switchTab(this.getAttribute('data-tab')); });
