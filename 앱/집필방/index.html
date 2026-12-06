@@ -217,6 +217,7 @@
     <h3>결과 <span class="n" id="usage-line"></span></h3>
     <textarea id="ta-result" class="muted" placeholder="쓰기를 누르면 여기에 원고가 흘러나옵니다. 덧붙이기 전에 여기서 바로 고칠 수 있습니다."></textarea>
     <div class="hint" id="quota-line"></div>
+    <details id="thought-box" style="display:none;margin-top:8px"><summary style="font-size:13px;cursor:pointer">모델의 생각 요약 <span class="n" id="thought-n"></span></summary><div id="thought-text" style="white-space:pre-wrap;font-size:13px;line-height:1.6;max-height:40vh;overflow:auto;margin-top:6px"></div></details>
     <div class="btnrow">
       <button class="btn" id="btn-append" disabled>원고에 덧붙이기</button>
       <button class="btn ghost small" id="btn-reroll" disabled>다시 뽑기</button>
@@ -411,6 +412,16 @@
       <option value="auto">모델 기본</option>
       <option value="high">깊게 (비싸고 느림)</option>
     </select>
+    <label for="sel-mind">사고 방식</label>
+    <select id="sel-mind">
+      <option value="off">끔 (모델 마음대로, 기본)</option>
+      <option value="char">인물 먼저 — 원하는 것·막는 것·선택</option>
+      <option value="canon">정본 대조 — 설정집·원고와 어긋남 찾기</option>
+      <option value="beat">비트 설계 — 문제→반응→결정→행동→결과</option>
+      <option value="cliche">상투 걸러내기 — 뻔한 전개·표현 피하기</option>
+    </select>
+    <label style="display:flex;align-items:center;gap:6px;font-size:13px;margin-top:10px"><input type="checkbox" id="chk-thought">쓰는 동안 생각 요약 보기 (결과 칸 아래, 영어로 옴)</label>
+    <div class="hint">사고 방식은 모델이 본문을 쓰기 전 생각하는 단계에서 무엇을 정리할지 정합니다. 정리한 것은 본문에 안 나옵니다. 【문체】 뒤, 【지시】 앞에 붙어서 바꿔도 원고 캐시는 그대로입니다. 생각 양이 "낮게"여도 따릅니다(2026-12-06 카본·네온 실측).</div>
     <div class="hint">카본·네온은 쓰기 전에 생각하고, 생각한 토큰도 출력 한도에서 깎입니다. 한도가 낮으면 글이 중간에 끊기거나 비어 옵니다. 모델 최대치보다 크게 넣으면 최대치로 맞춥니다(카본·아르곤 32,768, 네온·플래시 65,536).</div>
   </div>
 
@@ -440,7 +451,7 @@
       <select id="sf-explicit" aria-label="성적"><option value="OFF">성적 OFF</option><option value="BLOCK_NONE">성적 NONE</option><option value="BLOCK_ONLY_HIGH">성적 HIGH</option><option value="BLOCK_MEDIUM_AND_ABOVE">성적 MED+</option></select>
       <select id="sf-danger" aria-label="위험"><option value="OFF">위험 OFF</option><option value="BLOCK_NONE">위험 NONE</option><option value="BLOCK_ONLY_HIGH">위험 HIGH</option><option value="BLOCK_MEDIUM_AND_ABOVE">위험 MED+</option></select>
     </div>
-    <div class="hint">OFF가 서버에서 거부되면 NONE으로, 그래도 안 되면 HIGH로 내려 보세요.</div>
+    <div class="hint">OFF가 가장 덜 막습니다. MED+는 거친 욕설·폭력 장면도 막습니다. 2026-12-06 실측: 카본·네온·아르곤·플래시 모두 네 값을 받았고, 같은 폭력 장면이 OFF에서는 써지고 MED+에서는 SAFETY로 막혔습니다. 막히면 쓰기 화면에 어느 칸에 걸렸는지 나옵니다. PROHIBITED_CONTENT는 여기서 못 엽니다.</div>
   </div>
 
   <div class="card">
@@ -758,7 +769,7 @@ function savePrefs(){
     model:$('sel-model').value, sm:$('sel-sensmodel').value,
     mt:$('inp-maxtok').value, tp:$('inp-temp').value,
     tgt:$('inp-target').value, aa:$('chk-autoamount').checked,
-    bsug:$('chk-bsug').checked, send:$('sel-send').value, tail:$('inp-tail').value, keep:$('inp-keep').value, think:$('sel-think').value,
+    bsug:$('chk-bsug').checked, send:$('sel-send').value, tail:$('inp-tail').value, keep:$('inp-keep').value, think:$('sel-think').value, mind:$('sel-mind').value, thought:$('chk-thought').checked,
     sf: CATS.map(function(c){ return $(SF[c]).value; }),
     font: prefs.font||18, night: !!prefs.night, tab: prefs.tab||'write' };
   try{ localStorage.setItem(LS_PREFS, JSON.stringify(prefs)); }catch(e){}
@@ -780,6 +791,8 @@ function applyPrefs(p){
   if(p.keep) $('inp-keep').value = p.keep;
   if(p.bsug !== undefined) $('chk-bsug').checked = !!p.bsug;
   if(p.think) $('sel-think').value = p.think;
+  if(p.mind && (p.mind==='off' || MINDS[p.mind])) $('sel-mind').value = p.mind;
+  if(p.thought !== undefined) $('chk-thought').checked = !!p.thought;
   if(p.sf) p.sf.forEach(function(v,i){ if(CATS[i]) $(SF[CATS[i]]).value = v; });
   prefs.font = p.font || 18; prefs.night = !!p.night; prefs.tab = p.tab || 'write';
 }
@@ -917,6 +930,22 @@ function msToSend(forceTail){
 function buildPrefix(forceTail){
   return B.texts.sys.trim() + '\n\n【설정집】\n' + B.texts.bible.trim() + '\n\n【원고】\n' + msToSend(forceTail).text;
 }
+var MINDS = {
+  char:{ name:'인물 먼저', rules:'- 시점 인물이 이 장면에서 원하는 것\n- 그것을 막는 것(사람, 사정, 자기 안의 것)\n- 인물이 내리는 선택과 그 까닭(성격·처지·지금 아는 것 안에서)\n- 조연 각자가 이 장면에서 원하는 것' },
+  canon:{ name:'정본 대조', rules:'- 【원고】 마지막 지점의 시간·장소·누가 있는지\n- 이번에 쓸 내용에 걸리는 【설정집】 항목(이름·호칭·말투·능력의 한계·물건)\n- 인물마다 지금 아는 것과 모르는 것\n- 어긋날 위험이 있는 곳과 피하는 법' },
+  beat:{ name:'비트 설계', rules:'- 이번 장면을 비트로 나눈다: 문제 발견 → 반응 → 고민 → 결정 → 행동 → 결과\n- 비트마다 한 줄로 무엇이 바뀌는지\n- 결정과 그 이유가 빠진 비트가 없는지\n- 어디서 멈출지(지시가 정한 범위의 끝)' },
+  cliche:{ name:'상투 걸러내기', rules:'- 독자가 가장 먼저 떠올릴 뻔한 전개 하나와, 그 대신 인물에게서 나오는 다른 길\n- 감정을 대사로 설명하려는 곳과, 행동·사물로 바꾸는 법\n- 쓰지 않을 상투 표현(심장이 쿵, 피식 웃었다, 입꼬리가 올라갔다, 눈시울이 붉어졌다 등)' }
+};
+function mindBlock(){
+  var m = MINDS[$('sel-mind').value];
+  return m ? '\n\n【생각하는 법 — '+m.name+'】\n본문을 쓰기 전에 생각하는 단계에서 아래를 정리하라. 정리한 것은 답에 쓰지 마라.\n'+m.rules : '';
+}
+function showThought(t){
+  var box = $('thought-box'); if(!box) return;
+  box.style.display = t ? '' : 'none';
+  $('thought-text').textContent = t || '';
+  $('thought-n').textContent = t ? fmt(t.length)+'자' : '';
+}
 function styleBlock(){
   var s = styleOf(B.styleId);
   return s ? '\n\n【문체 — '+s.name+'】\n'+s.rules : '';
@@ -941,6 +970,7 @@ function cacheGauge(){
   var s = msToSend();
   $('est').textContent = '보낼 분량 ≈ '+fmt(p.length + B.texts.order.length)+'자';
   $('sendinfo').textContent = '모델 '+MODEL_NAME[$('sel-model').value]+' · 생각 '+$('sel-think').selectedOptions[0].textContent.split(' ')[0]
+    + (MINDS[$('sel-mind').value] ? ' · 사고 '+MINDS[$('sel-mind').value].name : '')
     + (s.recap ? ' · 옛 '+s.recap+'화는 요약'+(s.made<s.recap?'(빠진 '+(s.recap-s.made)+'화는 쓰기 전에 만듦)':'')+', 최근 '+(parseInt($('inp-keep').value,10)||3)+'화는 원문'
       : s.cut ? ' · 원고 끝 '+fmt(s.text.length)+'자만 보냄' : ' · 원고 전부 보냄(캐시)');
   renderRecaps();
@@ -968,6 +998,7 @@ function genConfig(model, think){
   var g = { temperature:parseFloat($('inp-temp').value)||0.9, maxOutputTokens:maxTok(model) };
   var t = think || $('sel-think').value;
   if(t === 'low' || t === 'high') g.thinkingConfig = { thinkingLevel:t };
+  if($('chk-thought').checked){ g.thinkingConfig = g.thinkingConfig || {}; g.thinkingConfig.includeThoughts = true; }
   return g;
 }
 function reqBody(model, prompt){
@@ -997,6 +1028,23 @@ function partsText(parts){
   for(var i=0;i<parts.length;i++){ if(parts[i].text && !parts[i].thought) s += parts[i].text; }
   return s;
 }
+function thoughtText(parts){
+  var s = '';
+  for(var i=0;i<parts.length;i++){ if(parts[i].text && parts[i].thought) s += parts[i].text; }
+  return s;
+}
+/* 안전 필터에 걸린 칸: 확률이 MEDIUM 이상이거나 blocked인 것 */
+var SF_NAME = {HARM_CATEGORY_HARASSMENT:'괴롭힘',HARM_CATEGORY_HATE_SPEECH:'혐오',HARM_CATEGORY_SEXUALLY_EXPLICIT:'성적',HARM_CATEGORY_DANGEROUS_CONTENT:'위험'};
+var PROB_KO = {NEGLIGIBLE:'거의 없음',LOW:'낮음',MEDIUM:'중간',HIGH:'높음'};
+function safetyWhy(ratings){
+  if(!ratings || !ratings.length) return '';
+  var hit = ratings.filter(function(r){ return r.blocked || r.probability==='MEDIUM' || r.probability==='HIGH'; });
+  if(!hit.length) return '';
+  return '\n걸린 칸: ' + hit.map(function(r){
+    var name = SF_NAME[r.category] || r.category, now = SF[r.category] ? $(SF[r.category]).value : '';
+    return name+'(위험도 '+(PROB_KO[r.probability]||r.probability)+(now?', 지금 '+now.replace('BLOCK_','').replace('_AND_ABOVE','+').replace('ONLY_','')+')':')');
+  }).join(', ') + ' — 설정 탭 안전 필터에서 그 칸을 OFF로 바꾸고 다시 쓰세요.';
+}
 function callApiStream(model, prompt, onDelta){
   return fetch(API + model + ':streamGenerateContent?alt=sse', {
     method:'POST', headers:keyHeaders(), body:JSON.stringify(reqBody(model, prompt)), signal: aborter ? aborter.signal : undefined
@@ -1010,13 +1058,18 @@ function callApiStream(model, prompt, onDelta){
       });
     }
     var reader = res.body.getReader(), dec = new TextDecoder('utf-8'), buf = '';
-    var out = {text:'', fin:'', u:{}};
+    var out = {text:'', fin:'', u:{}, thought:'', ratings:null};
     function handleLine(L){
       L = L.trim(); if(L.indexOf('data:') !== 0) return;
       var p = L.slice(5).trim(); if(p === '[DONE]') return;
       var d; try{ d = JSON.parse(p); }catch(e){ return; }
       var cand = d.candidates && d.candidates[0];
-      if(cand && cand.content && cand.content.parts){ out.text += partsText(cand.content.parts); onDelta(out.text); }
+      if(cand && cand.content && cand.content.parts){
+        var th = thoughtText(cand.content.parts); if(th){ out.thought += th; showThought(out.thought); }
+        var tx = partsText(cand.content.parts); if(tx){ out.text += tx; onDelta(out.text); }
+      }
+      if(cand && cand.safetyRatings) out.ratings = cand.safetyRatings;
+      if(d.promptFeedback && d.promptFeedback.safetyRatings) out.ratings = out.ratings || d.promptFeedback.safetyRatings;
       if(cand && cand.finishReason) out.fin = cand.finishReason;
       if(d.usageMetadata) out.u = d.usageMetadata;
       if(d.promptFeedback && d.promptFeedback.blockReason) out.fin = out.fin || d.promptFeedback.blockReason;
@@ -1043,7 +1096,10 @@ function extractOut(data){
   var cand = data.candidates && data.candidates[0];
   var text = cand && cand.content && cand.content.parts ? partsText(cand.content.parts) : '';
   var fin = cand ? cand.finishReason : (data.promptFeedback && data.promptFeedback.blockReason);
-  return { text:text, fin:fin||'', u:data.usageMetadata || {} };
+  var th = cand && cand.content && cand.content.parts ? thoughtText(cand.content.parts) : '';
+  if(th) showThought(th);
+  return { text:text, fin:fin||'', u:data.usageMetadata || {}, thought:th,
+    ratings:(cand && cand.safetyRatings) || (data.promptFeedback && data.promptFeedback.safetyRatings) || null };
 }
 function streamOrPlain(model, prompt, onDelta){
   return callApiStream(model, prompt, onDelta).catch(function(e){
@@ -1248,13 +1304,13 @@ function runWrite(opt){
   } else if(B.texts.outline.trim()){
     orderText += '\n\n【이번 화 개요 — 이 순서와 내용대로 쓴다】\n' + B.texts.outline.trim();
   }
-  var prompt = prefix + styleBlock() + '\n\n【지시】\n' + orderText;
+  var prompt = prefix + styleBlock() + mindBlock() + '\n\n【지시】\n' + orderText;
   var model = opt.model || $('sel-model').value;
   if(opt.outline) return runOutlineCall(model, prompt, prefix, forceTail, opt);
   lastOrder = {tail:forceTail, model:opt.model||null};
   aborter = new AbortController();
   busy(true, MODEL_NAME[model]+' 쓰는');
-  showResult('');
+  showResult(''); showThought('');
   $('ta-result').closest('.card').scrollIntoView({block:'start', behavior:'smooth'});
   setTimeout(function(){ window.scrollBy(0, -$('top').offsetHeight - 8); }, 350);
   $('ta-result').placeholder = MODEL_NAME[model]+' 모델이 생각하는 중 — 첫 문장이 오면 여기에 흘러나옵니다.';
@@ -1270,7 +1326,7 @@ function runWrite(opt){
     var bad = out.fin && out.fin !== 'STOP';
     if(bad || !out.text){
       var why = out.fin==='ABORTED' ? '중지했습니다 — 여기까지 쓴 것은 남아 있습니다.'
-        : out.fin==='SAFETY' ? '안전 필터에 걸렸습니다 (SAFETY).'
+        : out.fin==='SAFETY' ? '안전 필터에 걸렸습니다 (SAFETY).'+safetyWhy(out.ratings)
         : out.fin==='PROHIBITED_CONTENT' ? '설정으로 못 여는 필터에 걸렸습니다 (PROHIBITED_CONTENT). 원고가 길수록 걸릴 곳이 늘어납니다 — 최근 원고만 보내 보세요.'
         : out.fin==='MAX_TOKENS' ? '출력 한도에서 끊겼습니다 (MAX_TOKENS) — 설정 탭에서 한도를 올리거나 "모자란 만큼 더 쓰기"를.'
         : out.fin==='RECITATION' ? '기존 글과 너무 비슷하다고 멈췄습니다 (RECITATION).'
@@ -1346,7 +1402,7 @@ function rewritePart(id, after){
     '- 앞뒤와 문장이 자연스럽게 이어지게. 인물·설정은 설정집을 따른다.\n'+
     '- 바꾸는 방향: '+(how.trim() || '뜻과 사건은 그대로 두고 문장을 더 낫게')+'\n'+
     '- 출력은 바꾼 부분의 본문만. 설명, 따옴표로 감싸기, 【앞】·【뒤】 되풀이 금지.\n\n'+
-    '【설정집】\n'+(B.texts.bible.trim()||'(비어 있음)')+styleBlock()+
+    '【설정집】\n'+(B.texts.bible.trim()||'(비어 있음)')+styleBlock()+mindBlock()+
     '\n\n【앞】\n'+before+'\n\n【다시 쓸 부분】\n'+sel+'\n\n【뒤】\n'+aft;
   var model = $('sel-model').value;
   aborter = new AbortController();
@@ -1397,7 +1453,7 @@ function runExtend(){
   if(!base) return;
   var tgt = parseInt($('inp-target').value,10)||0;
   var need = Math.max(600, tgt-base.length+300);
-  var prompt = buildPrefix(lastOrder && lastOrder.tail) + styleBlock() + '\n\n【방금 쓴 화】\n' + base +
+  var prompt = buildPrefix(lastOrder && lastOrder.tail) + styleBlock() + mindBlock() + '\n\n【방금 쓴 화】\n' + base +
     '\n\n【지시】\n방금 쓴 화가 공백 포함 '+fmt(base.length)+'자로 목표에 못 미친다. 이 화의 마지막 문장 뒤부터 이어서 써라.\n'+
     '처음부터 다시 쓰지 말고 이어지는 부분만 출력하라. 요약으로 마무리하지 말고 이야기를 계속 전개하라. 더 쓸 분량은 '+fmt(need)+'자 안팎이다.';
   var model = (lastOrder && lastOrder.model) || $('sel-model').value;
@@ -1989,7 +2045,7 @@ $('ta-result').addEventListener('input', function(){
     if(B.histIdx>=0 && B.history[B.histIdx]) { B.history[B.histIdx].text = $('ta-result').value; persist(); }
   }, 600);
 });
-['inp-key','chk-save','sel-model','sel-sensmodel','inp-maxtok','inp-temp','inp-target','chk-autoamount','sel-send','inp-tail','inp-keep','chk-bsug','sel-think','sf-harassment','sf-hate','sf-explicit','sf-danger'].forEach(function(id){
+['inp-key','chk-save','sel-model','sel-sensmodel','inp-maxtok','inp-temp','inp-target','chk-autoamount','sel-send','inp-tail','inp-keep','chk-bsug','sel-think','sel-mind','chk-thought','sf-harassment','sf-hate','sf-explicit','sf-danger'].forEach(function(id){
   $(id).addEventListener('change', function(){ savePrefs(); cacheGauge(); updateQuota($('ta-result').value); });
 });
 var tabs = document.querySelectorAll('.tab');
