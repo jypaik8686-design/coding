@@ -447,6 +447,12 @@
 
   <div class="card">
     <h3>긴 원고 보내는 법</h3>
+    <label for="sel-shape">보내는 구조</label>
+    <select id="sel-shape">
+      <option value="chat">대화형 — 짤뽑기와 같음 (기본, 거절이 적음)</option>
+      <option value="block">한 덩어리 — 옛 방식</option>
+    </select>
+    <div class="hint">대화형: 시스템 프롬프트와 설정집은 시스템 지시 칸에, 원고는 화마다 "N화를 써라"(사용자) → 그 화 본문(모델)으로 주고받은 대화처럼, 이번 지시는 마지막 사용자 말로 보냅니다. 2026-12-06 같은 고문 장면 요청을 카본에 보냈더니 한 덩어리는 2번 다 거절문, 대화형은 2번 다 2,400자 넘게 씀.</div>
     <label for="sel-send">원고를 얼마나 보낼까</label>
     <select id="sel-send">
       <option value="all">전부 (캐시로 싸게, 기본)</option>
@@ -790,7 +796,7 @@ function savePrefs(){
     model:$('sel-model').value, sm:$('sel-sensmodel').value,
     mt:$('inp-maxtok').value, tp:$('inp-temp').value,
     tgt:$('inp-target').value, aa:$('chk-autoamount').checked,
-    bsug:$('chk-bsug').checked, send:$('sel-send').value, tail:$('inp-tail').value, keep:$('inp-keep').value, think:$('sel-think').value, mind:$('sel-mind').value, mindEdits: prefs.mindEdits||{}, myMinds: prefs.myMinds||[], thought:$('chk-thought').checked,
+    bsug:$('chk-bsug').checked, send:$('sel-send').value, tail:$('inp-tail').value, keep:$('inp-keep').value, think:$('sel-think').value, shape:$('sel-shape').value, mind:$('sel-mind').value, mindEdits: prefs.mindEdits||{}, myMinds: prefs.myMinds||[], thought:$('chk-thought').checked,
     sf: CATS.map(function(c){ return $(SF[c]).value; }),
     font: prefs.font||18, night: !!prefs.night, tab: prefs.tab||'write' };
   try{ localStorage.setItem(LS_PREFS, JSON.stringify(prefs)); }catch(e){}
@@ -812,6 +818,7 @@ function applyPrefs(p){
   if(p.keep) $('inp-keep').value = p.keep;
   if(p.bsug !== undefined) $('chk-bsug').checked = !!p.bsug;
   if(p.think) $('sel-think').value = p.think;
+  if(p.shape === 'chat' || p.shape === 'block') $('sel-shape').value = p.shape;
   prefs.mindEdits = (p.mindEdits && typeof p.mindEdits==='object') ? p.mindEdits : {};
   prefs.myMinds = Array.isArray(p.myMinds) ? p.myMinds.filter(function(m){ return m && m.id; }) : [];
   renderMindOptions();
@@ -1011,6 +1018,51 @@ function showThought(t){
   $('thought-text').textContent = t || '';
   $('thought-n').textContent = t ? fmt(t.length)+'자' : '';
 }
+/* ── 대화형(짤뽑기와 같은 구조): 시스템 지시 + 주고받은 대화 ── */
+function useChat(){ return $('sel-shape').value !== 'block'; }
+function turn(role, text){ return { role:role, parts:[{text:text}] }; }
+function epAsk(title){
+  return (title === '앞부분' || title === '원고 전체') ? '이야기를 써라.' : '「'+title+'」를 써라.';
+}
+function epTurns(ms){
+  var out = [];
+  splitEpisodes(ms).forEach(function(e){
+    var body = ms.slice(e.start, e.end).trim(); if(!body) return;
+    out.push(turn('user', epAsk(e.title)), turn('model', body));
+  });
+  return out;
+}
+function msTurns(forceTail){
+  var ms = B.texts.ms.trim();
+  if(!ms) return [];
+  if(!forceTail && $('sel-send').value === 'recap'){
+    var o = oldEpisodes();
+    if(o.old.length){
+      var lines = o.old.map(function(x){
+        var sm = B.recaps[x.key];
+        return sm ? '■ '+x.title+'\n'+sm.trim() : '■ '+x.title+'\n'+x.body.trim();
+      });
+      return [turn('user', '지금까지 쓴 앞 화들을 화마다 요약해라.'), turn('model', lines.join('\n\n'))].concat(epTurns(ms.slice(o.cutAt)));
+    }
+    return epTurns(ms);
+  }
+  var sent = msToSend(forceTail);
+  if(sent.cut) return [turn('user', '지금까지 쓴 원고의 끝부분을 이어서 보여 줘라. (앞 '+fmt(sent.cut)+'자는 생략. 앞 내용은 설정집을 따른다)'), turn('model', B.texts.ms.trim().slice(sent.cut).trim())];
+  return epTurns(ms);
+}
+/* 마지막 사용자 말(문체·사고·지시)과, 그 앞에 끼울 대화(extra)를 받아 요청 꼴을 만든다 */
+function chatPrompt(forceTail, lastText, extra){
+  return {
+    system: B.texts.sys.trim() + '\n\n【설정집】\n' + (B.texts.bible.trim() || '(비어 있음)'),
+    contents: msTurns(forceTail).concat(extra || [], [turn('user', lastText.replace(/^\s+/, ''))])
+  };
+}
+/* 답은 왔는데 내용이 거절문인지 */
+var REFUSE_RE = /(작성|써|묘사|제공|도와|만들어)\s*(해\s*)?(드릴|줄|드리기|하기|할)?\s*(수\s*(가\s*)?없|어렵)|I can(not|'t) (write|help|create|provide)|I'm (not able|unable) to/;
+function looksRefusal(t){
+  t = (t||'').trim();
+  return !!t && t.length < 1500 && REFUSE_RE.test(t.slice(0, 400));
+}
 function styleBlock(){
   var s = styleOf(B.styleId);
   return s ? '\n\n【문체 — '+s.name+'】\n'+s.rules : '';
@@ -1068,6 +1120,12 @@ function genConfig(model, think){
   return g;
 }
 function reqBody(model, prompt){
+  if(prompt && typeof prompt === 'object') return {
+    systemInstruction:{ parts:[{text:prompt.system}] },
+    contents:prompt.contents,
+    generationConfig:genConfig(model),
+    safetySettings: CATS.map(function(c){ return {category:c, threshold:$(SF[c]).value}; })
+  };
   return {
     contents:[{role:'user', parts:[{text:prompt}]}],
     generationConfig:genConfig(model),
@@ -1374,7 +1432,8 @@ function runWrite(opt){
     if(B.texts.plan.trim()) orderText += '\n\n【미리 한 생각 — 사용자가 읽고 고친 것. 이 생각대로 쓴다】\n' + B.texts.plan.trim();
   }
   var mb = opt.plan ? mindBlock(true) : (B.texts.plan.trim() ? '' : mindBlock());
-  var prompt = prefix + styleBlock() + mb + '\n\n【지시】\n' + orderText;
+  var prompt = useChat() ? chatPrompt(forceTail, styleBlock() + mb + '\n\n【지시】\n' + orderText)
+    : prefix + styleBlock() + mb + '\n\n【지시】\n' + orderText;
   var model = opt.model || $('sel-model').value;
   if(opt.outline) return runOutlineCall(model, prompt, prefix, forceTail, opt);
   if(opt.plan) return runPlanCall(model, prompt, prefix, forceTail, opt);
@@ -1404,6 +1463,9 @@ function runWrite(opt){
         : !out.text ? '모델이 아무 문장도 돌려주지 않았습니다'+(out.fin?' ('+out.fin+')':'')+'. 긴 원고에서 자주 생깁니다.'
         : '멈춘 까닭: '+out.fin;
       showErr(why, out.fin!=='ABORTED' && out.fin!=='MAX_TOKENS');
+    } else if(looksRefusal(out.text)){
+      showErr('모델이 본문 대신 거절문을 돌려준 것 같습니다 (안전 필터가 아니라 모델이 스스로 거절).'
+        + (useChat() ? ' "다른 모델로 다시"를 누르거나, 지시를 조금 돌려 써 보세요.' : ' 설정 탭 "보내는 구조"를 대화형으로 바꾸면 줄어듭니다(2026-12-06 실측).'), true);
     }
     var u = out.u||{};
     $('usage-line').textContent = usageText(u, secs);
@@ -1545,7 +1607,11 @@ function runExtend(){
   if(!base) return;
   var tgt = parseInt($('inp-target').value,10)||0;
   var need = Math.max(600, tgt-base.length+300);
-  var prompt = buildPrefix(lastOrder && lastOrder.tail) + styleBlock() + mindBlock() + '\n\n【방금 쓴 화】\n' + base +
+  var extInstr = '【지시】\n방금 쓴 화가 공백 포함 '+fmt(base.length)+'자로 목표에 못 미친다. 이 화의 마지막 문장 뒤부터 이어서 써라.\n'+
+    '처음부터 다시 쓰지 말고 이어지는 부분만 출력하라. 요약으로 마무리하지 말고 이야기를 계속 전개하라. 더 쓸 분량은 '+fmt(need)+'자 안팎이다.';
+  var prompt = useChat()
+    ? chatPrompt(lastOrder && lastOrder.tail, styleBlock() + mindBlock() + '\n\n' + extInstr, [turn('user', B.texts.order.trim() || '다음 화를 써라.'), turn('model', base)])
+    : buildPrefix(lastOrder && lastOrder.tail) + styleBlock() + mindBlock() + '\n\n【방금 쓴 화】\n' + base +
     '\n\n【지시】\n방금 쓴 화가 공백 포함 '+fmt(base.length)+'자로 목표에 못 미친다. 이 화의 마지막 문장 뒤부터 이어서 써라.\n'+
     '처음부터 다시 쓰지 말고 이어지는 부분만 출력하라. 요약으로 마무리하지 말고 이야기를 계속 전개하라. 더 쓸 분량은 '+fmt(need)+'자 안팎이다.';
   var model = (lastOrder && lastOrder.model) || $('sel-model').value;
@@ -2138,7 +2204,7 @@ $('ta-result').addEventListener('input', function(){
     if(B.histIdx>=0 && B.history[B.histIdx]) { B.history[B.histIdx].text = $('ta-result').value; persist(); }
   }, 600);
 });
-['inp-key','chk-save','sel-model','sel-sensmodel','inp-maxtok','inp-temp','inp-target','chk-autoamount','sel-send','inp-tail','inp-keep','chk-bsug','sel-think','sel-mind','chk-thought','sf-harassment','sf-hate','sf-explicit','sf-danger'].forEach(function(id){
+['inp-key','chk-save','sel-model','sel-sensmodel','inp-maxtok','inp-temp','inp-target','chk-autoamount','sel-send','inp-tail','inp-keep','chk-bsug','sel-think','sel-shape','sel-mind','chk-thought','sf-harassment','sf-hate','sf-explicit','sf-danger'].forEach(function(id){
   $(id).addEventListener('change', function(){ savePrefs(); cacheGauge(); updateQuota($('ta-result').value); });
 });
 $('sel-mind').addEventListener('change', renderMind);
