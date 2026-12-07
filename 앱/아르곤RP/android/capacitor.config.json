@@ -1,0 +1,12 @@
+{
+  "appId": "com.argonrp.app",
+  "appName": "아르곤 RP",
+  "webDir": "www",
+  "android": {
+    "adjustMarginsForEdgeToEdge": "force",
+    "backgroundColor": "#17140f"
+  },
+  "plugins": {
+    "CapacitorHttp": { "enabled": false }
+  }
+}
