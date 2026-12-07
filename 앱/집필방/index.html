@@ -75,6 +75,16 @@
   .rescue{display:none;margin-top:8px}
   .sens{display:none;background:var(--지장-bg);border:1px solid var(--지장);border-radius:5px;padding:10px 12px;font-size:13.5px;color:#6d4e14;margin-top:10px}
   .sens ul{margin:6px 0 0 18px}
+  .check{display:none;margin-top:10px}
+  .check .ck-head{font-size:13px;color:#6d4e14;margin-bottom:6px}
+  .check h4{margin:12px 0 6px;font-size:14px}
+  .check .ck-item{background:var(--지장-bg);border:1px solid var(--지장);border-radius:5px;padding:8px 10px;margin:6px 0;font-size:13.5px;overflow-wrap:anywhere}
+  .check .ck-item.bad{border-color:#b3412e}
+  .check .ck-where{font-weight:700}
+  .check .ck-sev{font-size:12px;margin-left:6px;color:#b3412e}
+  .check .ck-q{font-family:'Nanum Myeongjo',serif;color:var(--농먹);margin:4px 0;border-left:3px solid var(--지장);padding-left:8px}
+  .check .ck-fix{color:#3d5a2a;margin-top:4px}
+  .check .ck-none{font-size:13px;color:#3d5a2a}
   .sens li{margin:4px 0;font-family:'Nanum Myeongjo',serif;font-size:14px;color:var(--농먹)}
 
   details{border:1px solid var(--선);border-radius:6px;background:var(--종이);margin-bottom:14px}
@@ -264,12 +274,15 @@
   </details>
 
   <details id="sens-sec">
-    <summary>감수 — 설정 오류·모순 찾기</summary>
+    <summary>감수 — 설정 오류·모순·개연성 찾기</summary>
     <div class="details-body">
       <label for="ta-sens">감수할 장면 — 비우면 원고 끝 4,000자</label>
       <textarea id="ta-sens" style="min-height:80px" placeholder="고치지 않고 찾기만 합니다."></textarea>
       <div class="btnrow"><button class="btn small" id="btn-sens">감수하기</button><button class="btn ghost small" id="btn-grablast">원고 끝 가져오기</button></div>
       <div class="sens" id="sens-box"><b>감수 결과</b><ul id="sens-list"></ul></div>
+      <div class="btnrow" style="margin-top:14px"><button class="btn small" id="btn-check">원고 전체 개연성 검사</button></div>
+      <div class="hint">원고 전체와 설정집을 인물 동기·설정 모순·복선 회수 세 기준으로 봅니다. 감수 모델을 씁니다. 결과는 이 책에 남습니다.</div>
+      <div class="check" id="check-box"></div>
     </div>
   </details>
 
@@ -727,6 +740,7 @@ function fixBook(b){
   b.styleId = b.styleId || '';
   b.readPos = b.readPos || 0;
   b.recaps = (b.recaps && typeof b.recaps==='object') ? b.recaps : {};
+  b.checkLast = (b.checkLast && Array.isArray(b.checkLast.items)) ? b.checkLast : null;
   b.versions = Array.isArray(b.versions) ? b.versions : [];
   if(typeof b.texts.outline !== 'string') b.texts.outline = '';
   if(typeof b.texts.plan !== 'string') b.texts.plan = '';
@@ -903,6 +917,7 @@ function syncFromInputs(){
 function syncToInputs(){
   $('ta-sys').value = B.texts.sys; $('ta-bible').value = B.texts.bible;
   $('ta-order').value = B.texts.order; $('ta-sens').value = B.texts.sens;
+  renderCheck();
   $('ta-outline').value = B.texts.outline || ''; $('outline-box').style.display = B.texts.outline ? '' : 'none';
   $('ta-plan').value = B.texts.plan || ''; $('plan-box').style.display = B.texts.plan ? '' : 'none';
 }
@@ -1702,6 +1717,74 @@ function runSens(){
   }).catch(function(e){ busy(false); if(e && e.name==='AbortError') return; showErr(String(e && (e.msg || e.message) || e)); });
 }
 
+/* ── 개연성 검사 (원고 전체) ── */
+var CHECK_KINDS = ['인물 동기','설정 모순','복선 회수'];
+var CHECK_MAX = 700000; // 글자. 모델 입력 한도 1,048,576토큰(2026-12-07 목록)보다 넉넉히 작게
+function runCheck(){
+  hideErr();
+  if(aborter) return;
+  if(!$('inp-key').value.trim()){ showErr('API 키가 없습니다 — 설정 탭에서 넣어 주세요.'); return; }
+  var ms = B.texts.ms.trim();
+  if(!ms){ showErr('검사할 원고가 없습니다.'); return; }
+  var cut = ms.length > CHECK_MAX;
+  if(cut) ms = ms.slice(-CHECK_MAX);
+  var prompt = '너는 장르 소설 편집자다. 아래 [설정집]과 [원고]를 읽고 다음 세 기준으로 개연성 문제만 찾아라.\n'+
+    '1) 인물 동기: 인물의 행동·선택에 이유가 안 보이거나 앞에서 보인 성격·목표와 어긋나는 곳\n'+
+    '2) 설정 모순: 설정집이나 앞 화에서 정한 규칙·사실·숫자와 어긋나는 곳\n'+
+    '3) 복선 회수: 깔아 두고 아직 거두지 않은 것, 또는 깔지 않고 갑자기 꺼낸 해결\n'+
+    '- 위치는 화 제목(예: "3화")이나 장면을 짧게. 인용은 원문 그대로 한 문장 이내.\n'+
+    '- 고칠 방법은 한 줄. 원고를 다시 쓰지 마라.\n- 확실한 것만. 취향 문제와 칭찬은 넣지 마라. 문제가 없으면 빈 배열.\n\n'+
+    '【설정집】\n'+(B.texts.bible.trim() || '(없음)')+'\n\n【원고'+(cut?' — 너무 길어 끝 '+fmt(CHECK_MAX)+'자만':'')+'】\n'+ms;
+  var model = $('sel-sensmodel').value;
+  var g = { temperature:0.2, maxOutputTokens:Math.min(16384, OUTMAX[model]||16384), thinkingConfig:{thinkingLevel:'low'},
+    responseMimeType:'application/json',
+    responseSchema:{ type:'ARRAY', items:{ type:'OBJECT', properties:{
+      '기준':{type:'STRING', enum:CHECK_KINDS}, '위치':{type:'STRING'}, '인용':{type:'STRING'},
+      '문제':{type:'STRING'}, '고칠방법':{type:'STRING'}, '심각도':{type:'STRING', enum:['치명','사소']} },
+      required:['기준','위치','문제','심각도'] } } };
+  var body = { contents:[{role:'user', parts:[{text:prompt}]}], generationConfig:g,
+    safetySettings: CATS.map(function(c){ return {category:c, threshold:$(SF[c]).value}; }) };
+  aborter = new AbortController();
+  busy(true, '개연성 검사');
+  var t0 = now(), bookId = B.id;
+  fetch(API+model+':generateContent', { method:'POST', headers:keyHeaders(), body:JSON.stringify(body), signal:aborter.signal })
+    .then(function(res){ return res.text().then(function(t){
+      var d = null; try{ d = JSON.parse(t); }catch(e){}
+      if(!res.ok) throw {msg:'HTTP '+res.status+' — '+(d && d.error ? d.error.message : t.slice(0,300))};
+      return extractOut(d);
+    }); })
+    .then(function(out){
+      busy(false);
+      var arr = null; try{ arr = JSON.parse(out.text); }catch(e){}
+      var secs = Math.round((now()-t0)/1000), bk = findBook(bookId);
+      if(!Array.isArray(arr)){ showErr('개연성 검사 결과를 못 읽었습니다'+(out.fin?' ('+out.fin+')':'')+' — 다시 해 보거나 감수 모델을 바꿔 보세요.'); return; }
+      bk.checkLast = { at:now(), model:model, cut:cut, items:arr.filter(function(x){ return x && x['문제']; }) };
+      if(bk === B) addLedger('개연성', model, out.u||{}, secs);
+      $('usage-line').textContent = '개연성 검사 · '+usageText(out.u||{}, secs);
+      persist();
+      if(bk === B) renderCheck();
+    })
+    .catch(function(e){ busy(false); if(e && e.name==='AbortError') return; showErr(String(e && (e.msg || e.message) || e)); });
+}
+function renderCheck(){
+  var box = $('check-box'), c = B.checkLast;
+  if(!c){ box.style.display = 'none'; box.innerHTML = ''; return; }
+  var d = new Date(c.at), when = (d.getMonth()+1)+'/'+d.getDate()+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+  var h = '<div class="ck-head">마지막 검사 '+esc(when)+' · '+esc(c.model)+' · 문제 '+c.items.length+'개'+(c.cut?' · 원고가 길어 끝 '+fmt(CHECK_MAX)+'자만 봄':'')+'</div>';
+  CHECK_KINDS.forEach(function(k){
+    var xs = c.items.filter(function(x){ return x['기준'] === k; });
+    h += '<h4>'+esc(k)+' ('+xs.length+')</h4>';
+    if(!xs.length){ h += '<div class="ck-none">찾은 문제 없음</div>'; return; }
+    xs.sort(function(a,b){ return (a['심각도']==='치명'?0:1) - (b['심각도']==='치명'?0:1); });
+    h += xs.map(function(x){
+      return '<div class="ck-item'+(x['심각도']==='치명'?' bad':'')+'"><span class="ck-where">'+esc(x['위치']||'위치 모름')+'</span><span class="ck-sev">'+esc(x['심각도']||'')+'</span>'+
+        (x['인용'] ? '<div class="ck-q">'+esc(x['인용'])+'</div>' : '')+
+        '<div>'+esc(x['문제'])+'</div>'+(x['고칠방법'] ? '<div class="ck-fix">→ '+esc(x['고칠방법'])+'</div>' : '')+'</div>';
+    }).join('');
+  });
+  box.innerHTML = h; box.style.display = 'block';
+}
+
 /* ── 분량·지난 결과 ── */
 function updateQuota(text){
   var tgt = parseInt($('inp-target').value,10)||0;
@@ -2340,6 +2423,7 @@ $('btn-clearhist').addEventListener('click', function(){
   B.history = []; B.histIdx = -1; renderHistory(); persist();
 });
 $('btn-sens').addEventListener('click', runSens);
+$('btn-check').addEventListener('click', runCheck);
 $('btn-grablast').addEventListener('click', function(){ var t = B.texts.ms.trim().slice(-4000); $('ta-sens').value = t; B.texts.sens = t; persist(); });
 $('btn-diff').addEventListener('click', runDiff);
 
