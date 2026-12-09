@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="만화번역">
+  <rect width="512" height="512" rx="112" fill="#d6402b"/>
+  <path d="M120 130h272a40 40 0 0 1 40 40v130a40 40 0 0 1-40 40H250l-80 62v-62h-50a40 40 0 0 1-40-40V170a40 40 0 0 1 40-40z" fill="#fffdf8"/>
+  <text x="256" y="268" text-anchor="middle" font-family="sans-serif" font-weight="800" font-size="110" fill="#1b1a17">한</text>
+</svg>
