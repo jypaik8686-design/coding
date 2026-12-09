@@ -52,46 +52,61 @@ def repos_here():
     return found
 
 
+def base_of(repo):
+    """그 저장소의 기본 가지 이름. 보통 main이고, origin/main이 없으면 원격이 알려 주는 기본 가지(예: wall은 wall_main)."""
+    if git(repo, "rev-parse", "--verify", "-q", "origin/main")[0] == 0:
+        return "main"
+    code, head = git(repo, "symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD")
+    if code == 0 and head.startswith("origin/"):
+        return head[len("origin/"):]
+    for cand in ("wall_main", "master"):
+        if git(repo, "rev-parse", "--verify", "-q", f"origin/{cand}")[0] == 0:
+            return cand
+    return "main"
+
+
 def state(repo, fetch=False):
     """(이름, 상태 글) 상태는 None이면 깨끗함(main과 같음)."""
     name = repo.name
+    main = base_of(repo)
     if fetch:
-        git(repo, "fetch", "-q", "origin", "main", timeout=20)
+        git(repo, "fetch", "-q", "origin", main, timeout=20)
     _, dirty = git(repo, "status", "--porcelain")
     _, branch = git(repo, "branch", "--show-current")
     if dirty:
         n = len(dirty.splitlines())
         return name, f"커밋 안 한 파일 {n}개 (가지 {branch})"
-    code, _ = git(repo, "rev-parse", "--verify", "-q", "origin/main")
+    code, _ = git(repo, "rev-parse", "--verify", "-q", f"origin/{main}")
     if code != 0:
-        return name, None if branch == "main" else f"origin/main을 못 찾음 (가지 {branch})"
-    same, _ = git(repo, "diff", "--quiet", "origin/main", "HEAD")
+        return name, None if branch == main else f"origin/{main}을 못 찾음 (가지 {branch})"
+    same, _ = git(repo, "diff", "--quiet", f"origin/{main}", "HEAD")
     if same == 0:
         return name, None
-    _, ahead = git(repo, "rev-list", "--count", "origin/main..HEAD")
+    _, ahead = git(repo, "rev-list", "--count", f"origin/{main}..HEAD")
     if ahead in ("", "0"):
         return name, None  # main보다 뒤처졌을 뿐, 이 세션의 일은 없다
     code, up = git(repo, "rev-list", "--count", "@{u}..HEAD")
     pushed = "push 안 함" if code != 0 or up not in ("", "0") else "push함"
-    return name, f"main에 병합 전 커밋 {ahead}개, {pushed} (가지 {branch})"
+    return name, f"{main}에 병합 전 커밋 {ahead}개, {pushed} (가지 {branch})"
 
 
 def catch_up(repo):
     """세션 시작 때 origin/main을 새로 받아 온다. 깨끗하고 이 세션의 커밋이 없으면 그대로 따라잡는다(ff).
     돌려주는 글: 따라잡았거나, 뒤처진 채 남았거나, 못 받아 왔을 때의 한마디. 최신이면 ""."""
-    code, _ = git(repo, "fetch", "-q", "origin", "main", timeout=12)
+    main = base_of(repo)
+    code, _ = git(repo, "fetch", "-q", "origin", main, timeout=12)
     if code != 0:
-        return "원격을 못 받아 와서 main과 같은지 모름"
-    _, behind = git(repo, "rev-list", "--count", "HEAD..origin/main")
+        return f"원격을 못 받아 와서 {main}과 같은지 모름"
+    _, behind = git(repo, "rev-list", "--count", f"HEAD..origin/{main}")
     if behind in ("", "0"):
         return ""
     _, dirty = git(repo, "status", "--porcelain")
-    _, ahead = git(repo, "rev-list", "--count", "origin/main..HEAD")
+    _, ahead = git(repo, "rev-list", "--count", f"origin/{main}..HEAD")
     if not dirty and ahead in ("", "0"):
-        code, _ = git(repo, "merge", "-q", "--ff-only", "origin/main", timeout=20)
+        code, _ = git(repo, "merge", "-q", "--ff-only", f"origin/{main}", timeout=20)
         if code == 0:
-            return f"main의 새 커밋 {behind}개를 받아 옴"
-    return f"main보다 {behind}개 뒤처짐. 고치기 전에 `git merge origin/main`으로 받기"
+            return f"{main}의 새 커밋 {behind}개를 받아 옴"
+    return f"{main}보다 {behind}개 뒤처짐. 고치기 전에 `git merge origin/{main}`으로 받기"
 
 
 def start():
