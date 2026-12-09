@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f6f3ec" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121316" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<title>만화번역</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="bar">
+  <h1>만화번역</h1>
+  <span id="count" class="count"></span>
+</header>
+
+<main id="main">
+  <details id="setBox" class="box">
+    <summary>설정 <span id="setSum" class="dim"></span></summary>
+    <label for="apiKey">제미니 API 키</label>
+    <input id="apiKey" type="password" autocomplete="off" placeholder="AIza…">
+    <p class="hint">이 폰 브라우저에만 저장됨. <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">AI Studio에서 받기</a></p>
+
+    <label>원문 언어</label>
+    <div class="seg" id="lang">
+      <button type="button" data-v="ja">일본어</button>
+      <button type="button" data-v="zh">중국어</button>
+    </div>
+
+    <label for="model">모델</label>
+    <div class="row">
+      <select id="model"></select>
+      <button type="button" id="loadModels" class="ghost">목록 불러오기</button>
+    </div>
+    <input id="modelCustom" type="text" autocomplete="off" placeholder="모델 이름 직접 입력 (선택)">
+
+    <label for="extra">번역 지시 (선택)</label>
+    <textarea id="extra" rows="2" placeholder="예: 주인공 이름은 '하루'. 반말로."></textarea>
+
+    <label class="check"><input type="checkbox" id="vertical"> 세로쓰기 말풍선은 넓혀서 가로로 크게 쓰기</label>
+    <label class="check"><input type="checkbox" id="sfx"> 효과음도 번역하기</label>
+    <label class="check"><input type="checkbox" id="keepAlive"> 다른 앱·화면을 봐도 계속 돌리기</label>
+  </details>
+
+  <section class="box pick">
+    <div class="row two">
+      <label class="btn" for="pickImg">앨범에서 고르기</label>
+      <label class="btn" for="pickZip">ZIP 고르기</label>
+    </div>
+    <input id="pickImg" type="file" accept="image/*" multiple hidden>
+    <input id="pickZip" type="file" accept=".zip,.cbz,application/zip" multiple hidden>
+    <p id="pickMsg" class="hint">여러 장, 여러 ZIP을 한꺼번에 골라도 됨.</p>
+  </section>
+
+  <section id="runBox" class="box" hidden>
+    <div class="prog"><i id="progBar"></i></div>
+    <p id="progText" class="progText"></p>
+    <div class="row two">
+      <button type="button" id="start">번역 시작</button>
+      <button type="button" id="stop" class="ghost" hidden>멈추기</button>
+    </div>
+    <div class="row two">
+      <button type="button" id="saveZip" class="ghost" hidden>ZIP으로 저장</button>
+      <button type="button" id="clear" class="ghost danger">목록 비우기</button>
+    </div>
+    <div id="skipBox" hidden>
+      <h2>건너뛴 파일</h2>
+      <ul id="skipList" class="skip"></ul>
+      <button type="button" id="retrySkip" class="ghost">건너뛴 것만 다시 하기</button>
+    </div>
+  </section>
+
+  <section id="pages"></section>
+  <p id="empty" class="empty">만화 이미지나 ZIP을 고르면 여기에 페이지가 나옴.</p>
+</main>
+
+<div id="toast" class="toast" role="status" hidden></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
