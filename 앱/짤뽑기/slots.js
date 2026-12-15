@@ -98,9 +98,34 @@ export function learnSlots(before, after, k, max = 500) {
   return n;
 }
 // 칸 이름이 없는 글을 태그마다 나눈다
+// 쉼표로 나눈 태그들을 가중치 묶음 단위로 다시 붙인다. 숫자:: 로 열고 :: 로 닫는 것, 짝이 안 맞는 { } [ ] ( ).
+export function weightGroups(parts) {
+  const out = []; let buf = [], need = null;
+  const depth = (t) => { let n = 0; for (const c of t) { if ("{[(".includes(c)) n++; else if ("}])".includes(c)) n--; } return n; };
+  for (const t of parts) {
+    if (!t) continue;
+    if (need) {
+      buf.push(t);
+      const done = need.kind === "w" ? /::\s*$/.test(t) : (need.n += depth(t)) <= 0;
+      if (done) { out.push(buf.join(", ")); buf = []; need = null; }
+      continue;
+    }
+    const opensW = /^-?\d*\.?\d+::/.test(t) && !/::\s*$/.test(t.replace(/^-?\d*\.?\d+::/, ""));
+    const d = depth(t);
+    if (opensW) { need = { kind: "w" }; buf = [t]; }
+    else if (d > 0) { need = { kind: "b", n: d }; buf = [t]; }
+    else out.push(t);
+  }
+  if (buf.length) out.push(buf.join(", "));
+  return out;
+}
 export function autoSlots(text) {
   const out = Object.fromEntries(SLOT_KEYS.map((k) => [k, ""]));
-  for (const t of tg(text).split(", ")) { if (!t) continue; const k = guessSlot(t); out[k] = joinTags([out[k], t]); }
+  // 2026-12-15 전문가 검토 3번: `1.3::a, b ::`·`{a, b}`처럼 여러 태그를 묶은 것은 쪼개지 않고 첫 태그의 칸으로 통째로 보낸다(쪼개면 여닫이가 뒤집혀 뒤 태그 전체에 가중치가 걸렸다)
+  for (const t of weightGroups(tg(text).split(", "))) {
+    const k = guessSlot(t);
+    out[k] = t.includes(", ") ? (out[k] ? `${out[k]}, ${t}` : t) : joinTags([out[k], t]);
+  }
   return out;
 }
 

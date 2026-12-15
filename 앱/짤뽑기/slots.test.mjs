@@ -137,3 +137,14 @@ test("sceneKeys: 이름 붙은 칸만, 꼴이 달라도 (짤뽑기최적화가 �
   assert.deepEqual(sceneKeys("1girl, solo, suit"), []);
   assert.deepEqual(sceneKeys("artist:foo, suit"), []); // 이름표 태그는 칸 이름이 아니다
 });
+
+test("여러 태그 묶은 가중치는 쪼개지 않는다 (전문가 검토 2026-12-15 3번)", () => {
+  const a = autoSlots("1.3::business suit, long hair ::, smile");
+  assert.equal(a.outfit, "1.3::business suit, long hair ::");
+  assert.equal(a.traits, "smile");
+  const b = autoSlots("{blonde hair, blue eyes}, 1girl, sitting");
+  assert.equal(b.traits, "{blonde hair, blue eyes}"); assert.equal(b.count, "1girl");
+  assert.equal(autoSlots("1.2::red dress::, night city").outfit, "1.2::red dress::");
+  // 닫히지 않은 묶음도 글은 잃지 않는다
+  assert.ok(Object.values(autoSlots("1.3::a dress, b hat")).join(", ").includes("1.3::a dress, b hat"));
+});
