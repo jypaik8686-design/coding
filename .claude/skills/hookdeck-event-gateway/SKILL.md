@@ -12,6 +12,8 @@ metadata:
   repository: https://github.com/hookdeck/webhook-skills
 ---
 
+> **본은 wall의 `.claude/skills/hookdeck-event-gateway/` (2026-12-16 모든 스킬을 wall로 모음).** 고칠 땐 wall 것을 고친다. 이 파일은 옛 사본이다.
+
 # Hookdeck Event Gateway
 
 The Event Gateway is a webhook proxy and durable message queue that sits between webhook providers and your application. Providers send webhooks to Hookdeck, which guarantees ingestion, queues events, and delivers them to your app with automatic retries and rate limiting. Your webhook handler just does the business logic — no need to build your own queue infrastructure.

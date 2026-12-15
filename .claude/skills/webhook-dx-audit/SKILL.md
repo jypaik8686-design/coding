@@ -21,6 +21,8 @@ metadata:
   repository: https://github.com/hookdeck/webhook-skills
 ---
 
+> **본은 wall의 `.claude/skills/webhook-dx-audit/` (2026-12-16 모든 스킬을 wall로 모음).** 고칠 땐 wall 것을 고친다. 이 파일은 옛 사본이다.
+
 # Webhook DX Audit
 
 Audit how a platform's customers experience its outbound webhooks and event destinations, end to end, from discovery through to production, and produce a scored YAML audit file with specific, prioritized recommendations.

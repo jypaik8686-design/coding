@@ -12,6 +12,8 @@ metadata:
   repository: https://github.com/hookdeck/webhook-skills
 ---
 
+> **본은 wall의 `.claude/skills/webhook-handler-patterns/` (2026-12-16 모든 스킬을 wall로 모음).** 고칠 땐 wall 것을 고친다. 이 파일은 옛 사본이다.
+
 # Webhook Handler Patterns
 
 ## When to Use This Skill
