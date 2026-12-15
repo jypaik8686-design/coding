@@ -10,6 +10,7 @@ import { PRESETS } from "./presets.js";
 import { parseFile, vaultItems } from "../해체기/risu.js";
 // scene 블록 칸 읽기는 원본 짤뽑기와 같은 코드(`- outfit:`·`**outfit:**`·`의상:` 꼴도 읽고, 칸 이름 없는 태그는 칸을 짐작함. 시험: ../짤뽑기/slots.test.mjs). 2026-11-27 사용자: 프롬프트가 엉뚱한 칸으로 감.
 import { parseSceneBlock, sceneKeys, setSlotData, splitPerson, guessSlot, autoSlots } from "../짤뽑기/slots.js";
+import { setDictEnv, splitTags, dnorm, dsq, dictSearch, candidates } from "./dict.js";
 try { const r = await fetch("../짤뽑기/slots.json"); if (r.ok) setSlotData((await r.json()).slots); else console.warn("slots.json 못 받음", r.status); }
 catch (e) { console.warn("slots.json 못 받음", e); }
 
@@ -160,6 +161,55 @@ const store = {
   save() { this.persist(); render(); },
 };
 addEventListener("pagehide", () => { if (persistTimer) store.flush(); });
+setDictEnv(null, store);
+// ── 칸 안 태그 자동완성 (2026-12-14 오타쿠 검토 "있으면 좋을 것" 1위, 사용자 "넣어") ──
+// 프롬프트 칸·인물 칸에서 쉼표 뒤에 친 낱말로 사전(dictSearch)을 찾아 칸 바로 밑에 후보 칩을 띄운다. 누르면 그 낱말을 태그로 바꾸고 ", "를 붙인다.
+// 문서에 한 번만 걸어 두므로 화면을 다시 그려도 그대로 동작한다. 가중치 머리({ [ 1.2::)는 남긴다.
+const AC_SEL = "textarea[data-slot], textarea[data-ctext]";
+let acTimer = 0, acBox = null, acFor = null;
+function acToken(el) {
+  const end = el.selectionStart ?? el.value.length, before = el.value.slice(0, end);
+  const start = Math.max(before.lastIndexOf(","), before.lastIndexOf("\n")) + 1;
+  const seg = before.slice(start), lead = seg.match(/^\s*(?:[{\[]+|-?\d+(?:\.\d+)?::)?\s*/)[0];
+  return { start: start + lead.length, end, word: seg.slice(lead.length) };
+}
+function acHide() { acBox?.remove(); acBox = null; acFor = null; }
+function acShow(el) {
+  const t = acToken(el), w = t.word.trim();
+  if (!w || (/[가-힣]/.test(w) ? w.length < 1 : w.length < 2) || !tags) return acHide();
+  const have = new Set(tg(el.value).split(", ").map(dnorm));
+  const picks = [];
+  for (const r of dictSearch(w, 12)) for (const tag of r.tags) {
+    const k = dnorm(tag);
+    if (!k || picks.some((x) => x.k === k)) continue;
+    picks.push({ k, tag, n: tags.n[k], from: r.eng ? "" : r.word, on: have.has(k) });
+    if (picks.length >= 6) break;
+  }
+  if (!picks.length || (picks.length === 1 && picks[0].k === dnorm(w))) return acHide();
+  if (!acBox || acFor !== el) { acHide(); acBox = document.createElement("div"); acBox.className = "acbox"; acBox.setAttribute("role", "listbox"); el.after(acBox); acFor = el; }
+  acBox.innerHTML = picks.map((x, i) => `<button type="button" role="option" class="chip${x.on ? " on" : ""}" data-ac="${i}">${esc(x.tag)}${x.on ? " ✓" : ""} <small>${x.n ? fmtN(x.n).replace("게시물 ", "") : x.from ? esc(x.from) : ""}</small></button>`).join("");
+  acBox.querySelectorAll("[data-ac]").forEach((b) => b.addEventListener("pointerdown", (e) => {
+    e.preventDefault(); // 칸에서 손이 떨어지지 않게(키보드 유지)
+    const x = picks[+b.dataset.ac], now = acToken(el);
+    const after = el.value.slice(now.end).replace(/^\s*,?\s*/, "");
+    el.value = el.value.slice(0, now.start) + x.tag + ", " + after;
+    const pos = now.start + x.tag.length + 2; el.setSelectionRange(pos, pos);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    acHide();
+  }));
+}
+document.addEventListener("input", (e) => {
+  const el = e.target;
+  if (!(el instanceof HTMLTextAreaElement) || !el.matches(AC_SEL)) return;
+  clearTimeout(acTimer);
+  if (!tags) loadTags().catch(() => {});
+  acTimer = setTimeout(() => { if (document.activeElement === el) acShow(el); }, 120);
+});
+document.addEventListener("focusout", (e) => { if (e.target === acFor) setTimeout(() => { if (document.activeElement !== acFor) acHide(); }, 150); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && acBox) acHide(); });
+
+// 2026-12-14 오타쿠 검토 B4: 뽑는 중에 새로 고치거나 닫으면 이미 보낸 한 장(Anlas가 들 수 있음)이 경고 없이 사라졌다
+addEventListener("beforeunload", (e) => { if (busy) { e.preventDefault(); e.returnValue = ""; } });
 document.addEventListener("visibilitychange", () => { if (document.hidden && persistTimer) store.flush(); });
 
 function normPresets(raw) {
@@ -216,8 +266,21 @@ function normPersona(raw) {
   return out;
 }
 
+// 2026-12-15 전문가 검토 1번: 저장분을 못 읽으면 빈 데이터로 시작하던 탓에, 다음 저장이 원래 데이터를 덮어 지웠다.
+// 못 읽으면 원래 글을 다른 키에 먼저 옮겨 두고 화면 위에 알린다.
+var normFailed, loadBroken; // var·값 없이: store가 이 줄보다 먼저 load()를 부르므로 여기서 값을 넣으면 덮인다
 function load() {
-  try { return normAll(JSON.parse(localStorage.getItem(KEY) || "null")); } catch { return SHAPE(); }
+  let raw = null;
+  try { raw = localStorage.getItem(KEY); } catch { return SHAPE(); }
+  if (!raw) return SHAPE();
+  let out;
+  normFailed = false;
+  try { out = normAll(JSON.parse(raw)); } catch { out = SHAPE(); normFailed = true; }
+  if (normFailed) {
+    loadBroken = `${KEY}/깨짐-${new Date().toISOString().slice(0, 19)}`;
+    try { localStorage.setItem(loadBroken, raw); } catch { loadBroken += " (따로 보관도 실패: 저장 공간 참)"; }
+  }
+  return out;
 }
 // 저장된 것이든 내보낸 JSON이든 같은 꼴로 맞춘다(옛 데이터 보정 포함).
 function normAll(raw) {
@@ -264,7 +327,7 @@ function normAll(raw) {
       chat: Array.isArray(raw.chat) ? raw.chat.filter((m) => m && (m.role === "user" || m.role === "model") && typeof m.text === "string") : [],
       persona: normPersona(raw.persona),
     };
-  } catch { return base; }
+  } catch (e) { console.warn("저장 데이터 보정 실패", e); normFailed = true; return base; }
 }
 
 // ── 그림 저장 (IndexedDB) ────────────────────────────────────
@@ -277,9 +340,15 @@ function db() {
     q.onupgradeneeded = () => {
       for (const n of ["img", "ref", "src", "pimg", "vault"]) if (!q.result.objectStoreNames.contains(n)) q.result.createObjectStore(n, { keyPath: "id" });
     };
-    q.onsuccess = () => ok(q.result);
+    q.onsuccess = () => {
+      const d = q.result;
+      // 전문가 검토 15번: 다른 탭에서 새 버전이 열리면 닫아 비켜 주고, 다음에 다시 연다
+      d.onversionchange = () => { d.close(); dbp = null; toast("새 버전이 다른 탭에서 열림. 이 탭은 새로 고치기"); };
+      ok(d);
+    };
     q.onerror = () => no(q.error);
-  });
+    q.onblocked = () => toast("이 앱이 열린 다른 탭을 닫아야 그림 저장소를 열 수 있음");
+  }).catch((e) => { dbp = null; throw e; }); // 한 번 실패해도 다음에 다시 시도한다
   return dbp;
 }
 // 그림 저장(쓰기)이 실패하면 한 번 알리고 화면 위에 경고를 둔다 (2026-11-27 종합 점검: 쓰는 곳 여럿이 .catch(() => {})로 실패를 삼켜 그림·서랍이 조용히 안 남을 수 있었다).
@@ -298,7 +367,7 @@ async function idb(mode, fn, name = "img") {
 }
 const imgPut = (row) => idb("readwrite", (s) => s.put(row));
 const imgGet = (id) => idb("readonly", (s) => s.get(id));
-const imgDel = (id) => idb("readwrite", (s) => s.delete(id));
+const imgDel = (id) => { thumbDrop(id); return idb("readwrite", (s) => s.delete(id)); };
 const imgClear = () => idb("readwrite", (s) => s.clear());
 const refPut = (row) => idb("readwrite", (s) => s.put(row), "ref");
 const refDel = (id) => idb("readwrite", (s) => s.delete(id), "ref");
@@ -336,7 +405,8 @@ async function importOrigin() {
   const raw = originRaw();
   if (!raw) return toast("이 주소에 원본 짤뽑기 데이터가 없음");
   if (originJob) return;
-  if (!confirm("원본 짤뽑기의 데이터를 이 복사본으로 가져옴.\n\n가져오는 것: 토큰·키, 칸, 화풍·작가, 프리셋, 단어 사전, 기록, 서랍·보관함·받은 자료 그림.\n이 복사본에 지금 있는 글자 데이터는 가져온 것으로 바뀌고, 그림은 더해짐.\n비서 지시문은 새 글을 쓰고(고쳐 둔 취향 조각과 내 조각만 따라옴), 대화는 새로 시작함.\n원본은 그대로 둠.")) return;
+  if (busy || asking) return toast("뽑기·비서가 끝난 뒤에 가져오기"); // 전문가 검토 6번: 도중에 바꾸면 방금 뽑은 기록이 옛 데이터에 들어가 사라졌다
+  if (!await appDialog("원본 짤뽑기의 데이터를 이 복사본으로 가져옴.\n\n가져오는 것: 토큰·키, 칸, 화풍·작가, 프리셋, 단어 사전, 기록, 서랍·보관함·받은 자료 그림.\n이 복사본에 지금 있는 글자 데이터는 가져온 것으로 바뀌고, 그림은 더해짐.\n비서 지시문은 새 글을 쓰고(고쳐 둔 취향 조각과 내 조각만 따라옴), 대화는 새로 시작함.\n원본은 그대로 둠.", { ok: "가져오기" })) return;
   let parsed;
   try { parsed = JSON.parse(raw); } catch { return toast("원본 데이터를 못 읽음"); }
   store.data = normAll(parsed);
@@ -701,13 +771,13 @@ const VTO = [
   ["piece", "비서 내 조각으로"], ...PRESET_KINDS.map((k) => [`p:${k}`, `${k} 프리셋으로 저장`]),
 ];
 const vtoGuess = (b) => (/빼는 것|negative|uc/i.test(b.kind) ? "neg" : /NAI·프롬프트|^scene$/i.test(b.kind) ? "scene" : /NAI·인물|^char$/.test(b.kind) ? "char" : /^style$/i.test(b.kind) ? "style" : "piece");
-function vaultPut(b, to) {
+async function vaultPut(b, to) {
   const d = store.data, text = b.text;
   if (to === "piece") return pasteToPiece(`## ${b.title}\n${text}`);
   if (to.startsWith("p:")) {
     const kind = to.slice(2), pto = KIND_TO[kind] || "scene", t = tidy(text);
     if (!t) return toast("블록이 비어 있음");
-    const name = (prompt(`${kind} 프리셋 이름`, b.title.slice(0, 30)) || "").trim().slice(0, 30);
+    const name = await askName(`${kind} 프리셋 이름`, b.title.slice(0, 30));
     if (!name) return;
     const pr = { id: crypto.randomUUID(), name, text: t, to: pto, kind, ...(pto === "scene" ? { slot: defaultSlot(kind) } : {}), ...(kind === "인물" ? { at: "front" } : {}) };
     d.presets.unshift(pr);
@@ -961,6 +1031,8 @@ async function generate() {
   busy = new AbortController();
   phase = "";
   genStartY = window.scrollY;
+  announce("뽑는 중");
+  genAt = Date.now(); clearInterval(genTick); genTick = setInterval(() => { if (!busy) { clearInterval(genTick); genAt = 0; return; } const e = $("genSec"); if (e) e.textContent = genSec(); }, 1000);
   render();
   // 뽑는 동안 화면이 꺼지지 않게 잡아 둔다. 못 잡아도(지원 안 함·절전 모드) 그냥 뽑는다.
   let lock = null, okDone = false;
@@ -1006,8 +1078,11 @@ async function generate() {
     render();
     // 끝난 것을 알린다: 짧은 진동, 뽑기 화면이면 그림(실패면 오류 줄)으로 올라가고 다른 탭이면 알림 한 줄.
     try { navigator.vibrate?.(okDone ? 60 : [40, 60, 40]); } catch { /* 진동 없는 기기 */ }
+    announce(okDone ? "그림이 나옴" : `못 뽑음. ${errMsg || ""}`);
     // 뽑는 사이 사용자가 스크롤했으면(다른 곳을 보는 중) 끌어올리지 않고 알림만 (2026-11-27, 사용자: 안 내렸는데 움직임)
     const moved = Math.abs(window.scrollY - genStartY) > 60;
+    // 2026-12-14 오타쿠 검토 B5: 앞 알림이 9초 동안 새 그림 위를 가렸다. 그림이 나오면 닫는다(되돌리기 기한도 같이 끝남)
+    if (okDone && !moved) toastClose();
     if ((route()[0] === "gen" || !SCREENS[route()[0]]) && !moved) showBelowToast(document.querySelector(okDone ? "figure.result" : "p.error"));
     else if (moved && okDone) toast("그림이 나옴 (맨 위)");
     else toast(okDone ? "그림이 나옴. ‘뽑기’ 탭에서 보기" : `뽑기 실패: ${errMsg}`);
@@ -1040,6 +1115,7 @@ async function judge(verdict) {
   const rec = store.data.log.find((r) => r.id === cur.rec.id);
   if (!rec) return;
   if (verdict === "keep") {
+    askPersist();
     try { await imgPut({ id: rec.id, full: cur.blob, thumb: await thumbOf(cur.blob) }); }
     catch (e) { errMsg = `보관 실패: 이 기기 저장 공간이 모자라거나 막혀 있음 (${e?.name || e}). ‘저장’으로 사진첩에 먼저 빼 두기.`; return render(); }
     rec.verdict = "keep";
@@ -1165,6 +1241,13 @@ async function saveKeptMany(ids) {
 }
 
 async function removeKept(id) {
+  // 2026-12-14 오타쿠 검토 B6: 확인창 하나로 끝나던 것을 뽑기 화면 버림처럼 9초 되돌리기로(그림 줄을 먼저 읽어 둠)
+  const row = await imgGet(id).catch(() => null), was = store.data.log.find((r) => r.id === id)?.verdict;
+  toast("이 그림 지움", async () => {
+    if (row) await imgPut(row).catch(() => toast("그림을 못 되살림 (저장 공간)"));
+    const r = store.data.log.find((x) => x.id === id); if (r) r.verdict = was || "keep";
+    store.persist(); location.hash = `#/keep/${id}`;
+  });
   await imgDel(id).catch(() => {});
   const rec = store.data.log.find((r) => r.id === id);
   if (rec) rec.verdict = "drop";
@@ -1324,12 +1407,12 @@ async function importImages(files) {
 }
 // 내보낸 기록(JSON)을 되살린다. 기록·프리셋·내 단어·고친 내장 프리셋은 더하고(같은 것은 건너뜀), 화풍·작가·기본 빼는 것·비서 지시문은 불러온 값으로 바꾼다.
 // 토큰·키·지금 칸·대화는 그대로 둔다. 그림은 JSON에 없어서 안 따라온다.
-function importJson(text) {
+async function importJson(text) {
   let raw;
   try { raw = JSON.parse(text); } catch { return toast("JSON이 아님. ‘기록 내보내기’로 받은 파일을 고르기"); }
   if (!raw || typeof raw !== "object" || !(Array.isArray(raw.log) || Array.isArray(raw.presets) || raw.taste)) return toast("짤뽑기에서 내보낸 기록이 아님");
   const inc = normAll(raw), d = store.data;
-  if (!confirm(`불러올 것: 기록 ${inc.log.length}건, 내 프리셋 ${inc.presets.length}개, 내 단어 ${inc.userDict.length}개.\n\n기록·프리셋·내 단어는 지금 것에 더함(같은 것은 건너뜀).\n화풍·작가, 기본 빼는 것, 비서 지시문은 파일에 들어 있으면 그 값으로 바꿈.\n토큰·키·지금 칸·대화는 그대로.\n그림은 JSON에 없어서 안 따라옴.`)) return;
+  if (!await appDialog(`불러올 것: 기록 ${inc.log.length}건, 내 프리셋 ${inc.presets.length}개, 내 단어 ${inc.userDict.length}개.\n\n기록·프리셋·내 단어는 지금 것에 더함(같은 것은 건너뜀).\n화풍·작가, 기본 빼는 것, 비서 지시문은 파일에 들어 있으면 그 값으로 바꿈.\n토큰·키·지금 칸·대화는 그대로.\n그림은 JSON에 없어서 안 따라옴.`, { ok: "불러오기" })) return;
   const before = JSON.stringify(d);
   const ids = new Set(d.log.map((r) => r.id));
   d.log = [...d.log, ...inc.log.filter((r) => !ids.has(r.id))].sort((a, b) => (b.at || 0) - (a.at || 0));
@@ -1346,7 +1429,7 @@ function importJson(text) {
     if (!raw.taste.negSplit && tg(inc.draft.neg)) d.draft.neg = mergeTags(d.draft.neg, inc.draft.neg, false); // 기본·이번으로 나누기 전 파일: 덧붙였던 태그는 이번 빼는 것으로
   }
   if (raw.persona && typeof raw.persona === "object") d.persona = inc.persona;
-  toast(`기록을 불러옴 (기록 ${d.log.length}건)`, () => { store.data = normAll(JSON.parse(before)); store.save(); });
+  toast(`기록을 불러옴 (기록 ${d.log.length}건)`, () => { if (busy || asking) return toast("뽑기·비서가 끝난 뒤에 되돌리기"); store.data = normAll(JSON.parse(before)); store.save(); });
   store.save();
 }
 // 해체기에서 복사한 글을 비서 ‘내 조각’으로. 첫 줄이 "## 이름"이면 그 이름을 쓰고 본문에서 뺀다.
@@ -1393,44 +1476,28 @@ let askDraft = "";      // 쓰는 중인 질문. 화면이 다시 그려져도 �
 let live = null, steer = null, pausing = false;
 let scrollAi = false;
 
-async function loadTags() {
-  if (tags || tagsState === "loading") return;
+// 전문가 검토 5번: 받는 중에 또 부르면 기다리지 않고 지나가서 비서 첫 질문에 사전이 빠졌다. 모두 같은 약속을 기다린다.
+let tagsPromise = null;
+function loadTags() {
+  if (tags) return Promise.resolve();
+  return tagsPromise ??= loadTagsOnce().finally(() => { tagsPromise = null; });
+}
+async function loadTagsOnce() {
   tagsState = "loading";
   try {
     const r = await fetch("tags.json");
     if (!r.ok) throw new Error(String(r.status));
     tags = await r.json();
     if (!tags?.ko || !tags?.n) throw new Error("사전 모양이 이상함");
+    setDictEnv(tags, store);
     tagsState = "ok";
   } catch (e) { tags = null; tagsState = "fail"; tagsErr = e?.message === "404" ? "파일이 없음(404)" : (e?.message || "받지 못함"); }
 }
 
-const splitTags = (t) => String(t || "").split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
 const fmtN = (n) => (n === undefined ? "사전에 없음" : `게시물 ${n.toLocaleString("ko-KR")}`);
 
 // 사용자가 쓴 한국어 낱말에서 사전 후보를 뽑는다. 내 단어 사전이 먼저고, 그다음 기본 사전(tags.json).
 // 내 단어는 기본 사전을 못 받았어도 붙는다. 비서가 태그를 지어내지 않게 근거로 붙인다.
-function candidates(text) {
-  const out = [], seen = new Set();
-  const mine = store.data.userDict.filter((e) => e.word.trim() && splitTags(e.tags).length && text.includes(e.word.trim())).sort((a, b) => b.word.length - a.word.length);
-  for (const e of mine) {
-    const ts = splitTags(e.tags);
-    out.push(`${e.word.trim()} → ${ts.join(", ")} (내 사전)`);
-    ts.forEach((t) => seen.add(t.toLowerCase()));
-  }
-  if (!tags) return out.slice(0, 20);
-  const keys = Object.keys(tags.ko).filter((k) => k.length >= 2 && text.includes(k)).sort((a, b) => b.length - a.length);
-  for (const k of keys) {
-    for (const t of tags.ko[k].slice(0, 2)) {
-      if (seen.has(t)) continue;
-      seen.add(t);
-      out.push(`${k} → ${t} (게시물 ${tags.n[t] ?? "수 없음"})`);
-    }
-    if (out.length >= 20) break;
-  }
-  return out;
-}
-
 function plainTags(t) {
   return t.replace(/^\s*(count|traits|outfit|pose|bg)\s*:\s*/gim, "").replace(/-?\d*\.?\d+::|::/g, ",").replace(/[{}\[\]()]/g, "").split(/[,\n]/)
     .map((x) => x.trim().toLowerCase()).filter((x) => x && !x.includes(":") && !x.includes("@"));
@@ -1946,7 +2013,8 @@ function applyBlock(kind, v, from = "") {
     if (!keys.length) { // 칸 이름이 없는 글(밖에서 받은 프롬프트 한 덩어리): 전처럼 이번 그림 전체를 바꾼다
       d.draft.slots = parseSceneBlock(v); syncScene(); d.draft.seedLock = false; negFree();
       const gone = dropOld();
-      return `이번 그림 칸들을 바꿈${gone ? ` · 옛 인물 ${gone}명 뺌` : ""}`;
+      const bgOn1 = String(from).startsWith("m:") && tg(d.draft.slots.bg) && !d.settings.bgOn ? (d.settings.bgOn = true) : false;
+      return `이번 그림 칸들을 바꿈${bgOn1 ? " · 배경 깔기 켬" : ""}${gone ? ` · 옛 인물 ${gone}명 뺌` : ""}`;
     }
     // 최적화판: 칸 이름이 붙은 줄만 바꾸고 안 적은 칸은 그대로 둔다. 인물별 프롬프트 칸도 건드리지 않는다.
     // 이름 없는 줄의 태그는 짐작한 칸으로 간다. 장면 칸(의상·자세·배경·그 밖에)은 바꿔 넣고(옛 글과 섞이면 office, night sky처럼 어긋남, 2026-11-27),
@@ -1958,7 +2026,9 @@ function applyBlock(kind, v, from = "") {
     }
     syncScene(); d.draft.seedLock = false; negFree();
     const goneN = isNew ? dropOld() : 0;
-    return `${isNew ? "새 장면: 장면 칸을 비우고 " : ""}${keys.map((k) => SLOT_NAMES[k] || k).join("·")} 칸을 바꿈${keys.some((k) => k === "count" || k === "traits") ? " (캐릭터도 바뀜)" : ""}${goneN ? ` · 옛 인물 ${goneN}명 뺌` : ""}`;
+    // 2026-12-14 오타쿠 검토 C1: 배경 깔기가 꺼져 있으면 비서가 준 배경이 조용히 안 갔다. 배경 글을 넣으면 같이 켠다(되돌리기에 같이 돌아감, SETTING_KEYS에 bgOn)
+    const bgNow = tg(got.bg) && !d.settings.bgOn ? (d.settings.bgOn = true) : false;
+    return `${isNew ? "새 장면: 장면 칸을 비우고 " : ""}${keys.map((k) => SLOT_NAMES[k] || k).join("·")} 칸을 바꿈${keys.some((k) => k === "count" || k === "traits") ? " (캐릭터도 바뀜)" : ""}${bgNow ? " · 배경 깔기 켬" : ""}${goneN ? ` · 옛 인물 ${goneN}명 뺌` : ""}`;
   }
   if (kind === "drop") {
     // 장면에 방해되는 태그 빼기 (2026-12-01). 장면 칸·인물별 칸·이번 빼는 것에서는 지우고, 고정 칸(그림체·품질·캐릭터·기본 Undesired)은 글을 두고 이번 그림에서만 뺀다.
@@ -1975,7 +2045,6 @@ function applyBlock(kind, v, from = "") {
     return where.size ? `방해 태그 ${want.length}개 뺌: ${[...where].join("·")}` : "뺄 태그가 지금 프롬프트에 없음";
   }
   if (kind === "style") {
-    if (!confirm(`화풍·작가를 바꿈. 앞으로 모든 그림에 붙음.\n\n지금 값: ${tidy(d.taste.style).slice(0, 140) || "(비어 있음)"}`)) return null;
     d.taste.style = tidy(v);
     return "화풍·작가를 바꿈";
   }
@@ -2239,7 +2308,7 @@ function charsInner() {
       <textarea data-ctext="${c.id}" rows="3" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="girl, silver hair, tanned skin">${esc(c.text)}</textarea>
       <input type="text" data-cneg="${c.id}" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="이 인물에서만 뺄 것 (선택)" value="${esc(c.neg || "")}">
       <div class="posgrid" role="group" aria-label="인물 ${i + 1} 위치">
-        ${Array.from({ length: 25 }, (_, n) => `<button type="button" class="${c.pos === n ? "on" : ""}" data-cpos="${c.id}:${n}" aria-label="${n % 5 + 1}열 ${Math.floor(n / 5) + 1}행"></button>`).join("")}
+        ${Array.from({ length: 25 }, (_, n) => `<button type="button" class="${c.pos === n ? "on" : ""}" aria-pressed="${c.pos === n}" data-cpos="${c.id}:${n}" aria-label="${n % 5 + 1}열 ${Math.floor(n / 5) + 1}행"></button>`).join("")}
       </div>
       <button type="button" class="ghost sm" data-cpos="${c.id}:auto">${c.pos == null ? "✓ " : ""}AI가 위치를 정함</button>
     </div>`).join("");
@@ -2286,8 +2355,8 @@ function refInner() {
       ${nBase ? `<label>기본 바이브 강도 <output id="baseStrOut">${baseStr(s)}</output><input type="range" id="baseStr" min="0.1" max="0.6" step="0.05" value="${baseStr(s)}"></label><p class="hint">낮을수록 그림체만, 높을수록 구도·색까지 따라옴. 처음 인코딩만 그림마다 2 Anlas(문서).</p>` : ""}</div>` : "";
   return `${baseBox}
     <div class="seg seg2" role="group" aria-label="참고 방식">
-      <button type="button" class="${mode === "vibe" ? "on" : ""}" data-rmode="vibe">바이브<small>화풍·색·분위기</small></button>
-      <button type="button" class="${mode === "precise" ? "on" : ""}" data-rmode="precise" ${supportsPrecise(s) ? "" : "disabled"}>정밀 참조<small>${supportsPrecise(s) ? "캐릭터·옷 모양" : "V4.5에서만"}</small></button>
+      <button type="button" class="${mode === "vibe" ? "on" : ""}" aria-pressed="${mode === "vibe"}" data-rmode="vibe">바이브<small>화풍·색·분위기</small></button>
+      <button type="button" class="${mode === "precise" ? "on" : ""}" aria-pressed="${mode === "precise"}" data-rmode="precise" ${supportsPrecise(s) ? "" : "disabled"}>정밀 참조<small>${supportsPrecise(s) ? "캐릭터·옷 모양" : "V4.5에서만"}</small></button>
     </div>
     <div class="slothead rdh"><label>서랍 <span class="hint">${on.length}/${MAX_REFS} 켬 · 비서용 ${aiRefs().length}</span></label>${on.length && !ui.refEdit ? `<button type="button" class="ghost mini" id="refAllOff">전부 끄기</button>` : ""}${refs.length ? `<button type="button" class="ghost mini" id="refEdit">${ui.refEdit ? "정리 끝" : "서랍 정리"}</button>` : ""}</div>
     ${ui.refEdit && refs.length ? `<div class="acts2"><button type="button" class="ghost sm" id="raiAll">${aiRefs().length === refs.length ? "전부 비서가 못 쓰게" : "전부 비서가 쓰게"}</button></div><p class="hint">‘비서’ 체크를 뺀 그림은 비서에게 이름도 그림도 안 가고, 비서가 켜거나 끄지 못함. 직접 켜서 쓰는 것은 그대로 됨.</p>` : ""}
@@ -2328,6 +2397,7 @@ function advInner() {
       <label>스텝 <span class="hint">1~${MAX_STEPS}</span><input id="steps" type="number" inputmode="numeric" min="1" max="${MAX_STEPS}" value="${esc(s.steps)}"></label>
       <label>프롬프트 강도 <span class="hint">0~10</span><input id="scale" type="number" inputmode="decimal" min="0" max="10" step="0.5" value="${esc(s.scale)}"></label>
     </div>
+    <p class="hint warn" id="advNote" aria-live="polite">${(() => { const t = anlasNotes(s, draft); return t.length ? esc(`Anlas가 들 수 있음: ${t.join(" · ")}`) : ""; })()}</p>
     <div class="two">
       <label>cfg rescale <span class="hint">0~1</span><input id="cfgRescale" type="number" inputmode="decimal" min="0" max="1" step="0.05" value="${esc(s.cfgRescale)}"></label>
       <label for="noise">노이즈 스케줄<select id="noise">${NOISES.map((n) => `<option value="${n}" ${s.noise === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>
@@ -2467,7 +2537,7 @@ function presetInner() {
       ${nHidden ? `<button type="button" class="ghost" data-pshowhidden>${ui.showHidden ? "숨긴 것 감추기" : `숨긴 것 ${nHidden}개 보기`}</button>` : ""}
     </div>`;
   return `
-    <div class="chips pk">${PKINDS.map((k) => `<button type="button" class="chip ${k === kind ? "on" : ""}" data-pkind="${k}">${k}</button>`).join("")}</div>
+    <div class="chips pk">${PKINDS.map((k) => `<button type="button" class="chip ${k === kind ? "on" : ""}" aria-pressed="${k === kind}" data-pkind="${k}">${k}</button>`).join("")}</div>
     ${list}
     <p class="hint">확정 = 내가 써 보고 정해 둔 것. 가안 = 내 취향에서 앱이 짠 것이고, 태그는 사전에서 게시물 수를 확인함. 고친 것은 이 폰에만 저장되고, ‘기본값으로’로 되돌림. 인물은 이번 그림 맨 앞에, 의상은 4순위에, 자세·구도는 5순위에 더해짐. 빼는 것은 ‘이번 빼는 것’ 칸에 들어감. 뽑기 칸 제목 옆 ‘＋ … 프리셋’으로 캐릭터·의상·포즈 칸을 바로 저장함.</p>`;
 }
@@ -2633,24 +2703,8 @@ function dictStatus() {
 }
 
 // 찾기: 내 단어 → 기본 사전의 한국어 낱말 → 영어 태그 이름 순. 최대 20줄.
-function dictSearch(q) {
-  q = q.trim().toLowerCase();
-  if (!q) return [];
-  const rows = [];
-  for (const e of store.data.userDict) {
-    const ts = splitTags(e.tags);
-    if (e.word.toLowerCase().includes(q) || ts.some((t) => t.toLowerCase().includes(q))) rows.push({ word: e.word, tags: ts, own: true });
-  }
-  if (tags) {
-    for (const [k, v] of Object.entries(tags.ko)) { if (rows.length >= 20) break; if (k.toLowerCase().includes(q)) rows.push({ word: k, tags: v.slice(0, 4) }); }
-    if (rows.length < 20) {
-      const seen = new Set(rows.flatMap((r) => r.tags));
-      const hit = Object.entries(tags.n).filter(([t]) => t.includes(q) && !seen.has(t)).sort((a, b) => b[1] - a[1]).slice(0, 20 - rows.length);
-      for (const [t] of hit) rows.push({ word: t, tags: [t], eng: true });
-    }
-  }
-  return rows.slice(0, 20);
-}
+// ── 사전 찾기 (2026-12-14 오타쿠 검토 D2·D3·D10: 표기 통일, 점수 정렬, 오타 잡기, 색인 한 번) ──
+// 표기 통일: 소문자, 밑줄·붙임표 → 띄어쓰기, 가중치 표시({} [] 1.2:: ::) 뗌. 붙여 쓴 꼴(blondehair, 로우앵글)도 같이 본다.
 // ── 태그 검색 (2026-11-27, 사용자: 비서가 태그를 찾고, 비슷한 태그도 찾게) ──
 // 앱 안 사전(tags.json: 단부루 태그 약 1.7만 개와 게시물 수, 한국어 낱말)에서 먼저 찾고, 단부루 공개 API에서 이름·별칭으로 더 찾는다.
 // 단부루는 브라우저에서 바로 부를 수 있게 열려 있다(access-control-allow-origin: *, 2026-11-27 확인). 망이 없거나 막히면 앱 안 사전만.
@@ -2709,14 +2763,28 @@ async function tagSearch(q, online = true) {
   }
   return `‘${q}’: ${lines.join(" | ") || "못 찾음"}`;
 }
+const SLOT_SHORT = { count: "인원", traits: "특징", outfit: "의상", pose: "포즈", bg: "배경", rest: "그 밖" };
+const bareTag = (t) => String(t).toLowerCase().replace(/^[-\d.]+::|::$|[{}\[\]()]/g, "").trim();
+function draftHas(t) { const b = bareTag(t); return Object.values(store.data.draft.slots || {}).some((v) => splitTags(String(v || "")).some((x) => bareTag(x) === b)); }
+// D6: 칩마다 들어갈 칸과, 이미 이번 그림에 있으면 ✓
+function dchip(t, n) { const has = draftHas(t); return `<button type="button" class="chip${has ? " on" : ""}" data-dadd="${esc(t)}">${has ? "✓ " : ""}${esc(t)} <small>${n}</small><small class="slotk">→${SLOT_SHORT[guessSlot(t)] || "그 밖"}</small></button>`; }
 function dictResults() {
   const q = ui.dq.trim();
   if (!q) return `<p class="hint">한국어 낱말이나 영어 태그로 찾음. 태그를 누르면 ‘이번 그림’에 더함. 예: 금발, blonde</p>`;
   const rows = dictSearch(q), sim = similarTags(q, 8).filter(([t]) => !rows.some((r) => r.tags.includes(t)));
-  const extra = `${sim.length ? `<p class="hint">비슷한 태그 (낱말이 겹침): ${sim.map(([t, n]) => `<button type="button" class="chip" data-dadd="${esc(t)}">${esc(t)} <small>${n.toLocaleString("ko-KR")}</small></button>`).join(" ")}</p>` : ""}
-    <div class="acts2"><button type="button" class="ghost sm" id="dDan" ${/[가-힣]/.test(q) ? "disabled" : ""}>단부루에서도 찾기</button></div>${ui.dDan && ui.dDan.q === q ? `<p class="hint">${esc(ui.dDan.text)}</p>` : ""}`;
-  const none = `<p class="hint">${rows.length ? "" : tags ? "찾은 것이 없음. " : "기본 사전을 못 받아서 내 단어만 찾음. "}‘${esc(q)}’를 내 단어로 직접 더할 수 있음.</p><button type="button" class="ghost sm" data-dnew="${esc(q)}">‘${esc(q)}’ 내 단어로 더하기</button>`;
-  return rows.map((r) => `<div class="drow"><b>${esc(r.word)}</b>${r.own ? " <small>내 단어</small>" : ""}<div class="chips">${r.tags.map((t) => `<button type="button" class="chip" data-dadd="${esc(t)}">${esc(t)} <small>${tags && !r.own ? fmtN(tags.n[t]).replace("게시물 ", "") : tags ? fmtN(tags.n[t.toLowerCase()]).replace("게시물 ", "") : ""}</small></button>`).join("")}</div></div>`).join("") + none + extra;
+  const extra = `${sim.length ? `<p class="hint">비슷한 태그 (낱말이 겹침): ${sim.map(([t, n]) => dchip(t, n.toLocaleString("ko-KR"))).join(" ")}</p>` : ""}
+    <div class="acts2"><button type="button" class="ghost sm" id="dDan" ${/[가-힣]/.test(q) ? "disabled" : ""}>단부루에서도 찾기</button>${/[가-힣]/.test(q) ? `<small class="hint">단부루는 영어로만 찾음</small>` : ""}</div>${ui.dDan && ui.dDan.q === q ? `<p class="hint">${esc(ui.dDan.text)}</p>` : ""}`;
+  // D5: 같은 낱말이 이미 내 단어면 또 만들지 않는다. D9: 빈 결과면 다음에 해 볼 것을 알려 준다
+  const mineSame = store.data.userDict.some((e) => dsq(e.word) === dsq(q));
+  const tip = rows.length ? "" : tags ? `찾은 것이 없음. ${/[가-힣]/.test(q) ? "짧게(‘앉음’→‘앉’) 또는 영어로 쳐 보기. " : "철자를 줄이거나 ‘단부루에서도 찾기’. "}` : "기본 사전을 못 받아서 내 단어만 찾음. ";
+  const none = mineSame ? (tip ? `<p class="hint">${tip}</p>` : "") : `<p class="hint">${tip}‘${esc(q)}’를 내 단어로 직접 더할 수 있음.</p><button type="button" class="ghost sm" data-dnew="${esc(q)}">‘${esc(q)}’ 내 단어로 더하기</button>`;
+  const cnt = (t, own) => tags ? fmtN(tags.n[own ? t.toLowerCase() : t]).replace("게시물 ", "") : "";
+  // D7: 영어로 찾으면 낱말 줄 없이 칩 한 줄로
+  if (!/[가-힣]/.test(q) && rows.length && !rows.some((r) => r.own)) {
+    const seen = new Set(), all = rows.flatMap((r) => r.tags).filter((t) => !seen.has(t) && seen.add(t));
+    return `<div class="chips eng">${all.map((t) => dchip(t, cnt(t, false))).join("")}</div>` + none + extra;
+  }
+  return rows.map((r) => `<div class="drow"><b>${esc(r.word)}</b>${r.own ? " <small>내 단어</small>" : ""}<div class="chips">${r.tags.map((t) => dchip(t, cnt(t, r.own))).join("")}</div></div>`).join("") + none + extra;
 }
 function dictList() {
   return store.data.userDict.map((e) => {
@@ -2814,13 +2882,13 @@ function slotsPanel() {
     ${tg(d.draft.drop || "") ? `<p class="hint dropline">이번 그림에서 뺀 고정 태그: <b>${esc(tg(d.draft.drop))}</b> <button type="button" class="ghost mini" id="undrop">되살리기</button></p>` : ""}
     ${sec("fixed", "고정", `기본·캐릭터·Undesired · ${fixedHint || "비어 있음"}`, `
     <p class="hint">모든 그림에 그대로 붙는 칸. 비서는 바꾸라고 말한 때만 손댐.</p>
+    ${row("count", "1순위", "캐릭터: 인원수·성별", "", sl.count, "1girl, solo")}
+    ${row("style", "2순위", "기본: 그림체 블록", "", d.taste.style, "{painterly}, artist:이름")}
+    ${row("traits", "3순위", "캐릭터: 고유 특징", "", sl.traits, "silver hair, long hair, blue eyes")}
     <div class="slot">${head("quality", "7순위", "기본: 품질 태그", `<label class="line mini"><input type="checkbox" id="qualityOn" ${s.quality ? "checked" : ""}> 붙이기</label>`)}
       ${area("quality", qText(s), "")}
       <div class="acts2"><button type="button" class="ghost sm" id="qualityDef" ${tg(s.qualityText) ? "" : "disabled"}>모델 기본값으로</button></div>
     </div>
-    ${row("style", "2순위", "기본: 그림체 블록", "", d.taste.style, "{painterly}, artist:이름")}
-    ${row("count", "1순위", "캐릭터: 인원수·성별", "", sl.count, "1girl, solo")}
-    ${row("traits", "3순위", "캐릭터: 고유 특징", "", sl.traits, "silver hair, long hair, blue eyes")}
     <div class="slot">${head("negbase", "Undesired", "기본 (모든 그림)")}
       ${area("negbase", d.taste.negative, "lowres, bad anatomy")}
       <div class="acts2"><button type="button" class="ghost sm" id="negDef" ${tidy(d.taste.negative) === tidy(DEFAULT_NEG) ? "disabled" : ""}>처음 값으로</button><button type="button" class="ghost sm" id="negDedupe" ${joinTags([d.taste.negative]) === tg(d.taste.negative) ? "disabled" : ""}>겹친 태그 지우기</button></div></div>`)}
@@ -2853,6 +2921,15 @@ function diagnose() {
   }
   // 2 인원수
   const cnt = tagsOf(sl.count).map(ckey), many = cnt.filter((t) => /^[2-9]\+?(girls|boys|others)$|^\d+\+?(girl|boy)s$/.test(t));
+  // 2026-12-14 오타쿠 검토 B2: 인물 칸이 2명 이상인데 인원수가 한 명(1girl·solo)이면 한 명만 그려지거나 섞인다. 인물 칸 첫 낱말(girl·boy·other)로 인원수를 다시 셈
+  {
+    const people = d.draft.chars.filter((c) => tidy(c.text)).map((c) => (tagsOf(c.text)[0] || "").toLowerCase());
+    if (people.length >= 2 && !many.length) {
+      const g = people.filter((t) => t === "girl").length, b = people.filter((t) => t === "boy").length, o = people.length - g - b;
+      const want = [g && `${g}${g > 1 ? "girls" : "girl"}`.replace(/^1girl$/, "1girl"), b && `${b}${b > 1 ? "boys" : "boy"}`, o && `${o}${o > 1 ? "others" : "other"}`].filter(Boolean);
+      out.push({ msg: `인물 칸이 ${people.length}명인데 인원수 칸은 ${tg(sl.count) || "비어 있음"}: 한 명만 그려지거나 섞일 수 있음`, fix: [`${want.join(", ")}로 바꾸기`, () => put("count", joinTags([want.join(", "), tagsOf(sl.count).filter((t) => !/^(\d+\+?(girl|boy|other)s?|solo|solo focus)$/i.test(t)).join(", ")]))] });
+    }
+  }
   if (cnt.filter((t) => /^\d\+?(girl|boy|other)s?$/.test(t)).length > 1 && !many.length) out.push({ msg: `인원수 태그가 여럿: ${tagsOf(sl.count).join(", ")}` });
   if (cnt.includes("solo") && many.length) out.push({ msg: `solo와 여러 명(${many.join(", ")})이 같이 있음`, fix: ["solo 빼기", () => put("count", tagsOf(sl.count).filter((t) => ckey(t) !== "solo").join(", "))] });
   if (!tg(sl.count)) out.push({ msg: "1 인원수 칸이 비어 있음: 1girl·solo 같은 태그가 없으면 사람 수가 들쭉날쭉함" });
@@ -3044,11 +3121,11 @@ function wireSlots() {
     store.save();
   });
   // 칸 하나를 그 종류의 프리셋으로 (#4). 캐릭터는 1순위 인원수 태그도 같이 담는다(넣을 때 다시 1순위로 나뉨).
-  document.querySelectorAll("[data-slotsave]").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll("[data-slotsave]").forEach((b) => b.addEventListener("click", async () => {
     const k = b.dataset.slotsave, kind = SLOT_PRESET[k];
     const text = tidy(k === "traits" ? joinTags([d.draft.slots.count, d.draft.slots.traits]) : d.draft.slots[k]);
     if (!text) return toast("칸이 비어 있어서 저장할 게 없음");
-    const name = (prompt(`${kind} 프리셋 이름`) || "").trim().slice(0, 30);
+    const name = await askName(`${kind} 프리셋 이름`);
     if (!name) return;
     const pr = { id: crypto.randomUUID(), name, text, to: "scene", kind, slot: k, ...(kind === "인물" ? { at: "front" } : {}) };
     d.presets.unshift(pr);
@@ -3127,6 +3204,7 @@ const SCREENS = {
       ${now ? `
         <figure class="result${busy ? " busy" : ""}">
           <img src="${now.url}" alt="방금 뽑은 그림" width="${now.rec.w}" height="${now.rec.h}">
+          ${busy ? "" : `<div class="ovl" role="group" aria-label="보관·버림 바로가기">${now.rec.verdict === "keep" ? `<button type="button" data-ov="unkeep" class="on" aria-label="보관됨, 눌러서 빼기">♥</button>` : `<button type="button" data-ov="keep" aria-label="보관">♡</button>`}<button type="button" data-ov="drop" aria-label="버림">✕</button></div>`}
           <figcaption class="hint">시드 ${now.rec.seed} · ${now.rec.w}×${now.rec.h} · ${esc(now.rec.model)} · ${esc(SAMPLERS[now.rec.sampler] || "")} ${now.rec.steps}스텝${now.rec.refs?.length ? ` · 참고 ${now.rec.refs.length}장` : ""}${now.rec.chars?.length ? ` · 인물 ${now.rec.chars.length}` : ""}${now.rec.i2i ? " · 이미지→이미지" : ""}</figcaption>
         </figure>
         ${quickAsk()}${qReply()}
@@ -3148,13 +3226,13 @@ const SCREENS = {
       ${sceneSum()}
       ${promptBlock()}
       <div class="seg seg4" role="group" aria-label="크기">
-        ${[...Object.keys(SIZES), "직접"].map((k) => `<button type="button" class="${s.size === k ? "on" : ""}" data-size="${k}">${k}<small>${k === "직접" ? (s.size === "직접" ? `${w}×${h}` : "입력") : SIZES[k].join("×")}</small></button>`).join("")}
+        ${[...Object.keys(SIZES), "직접"].map((k) => `<button type="button" class="${s.size === k ? "on" : ""}" aria-pressed="${s.size === k}" data-size="${k}">${k}<small>${k === "직접" ? (s.size === "직접" ? `${w}×${h}` : "입력") : SIZES[k].join("×")}</small></button>`).join("")}
       </div>
       ${s.size === "직접" ? `<div class="two"><label>가로 <span class="hint">64 단위</span><input id="customW" type="number" inputmode="numeric" step="64" min="64" max="${MAX_PX}" value="${w}"></label><label>세로<input id="customH" type="number" inputmode="numeric" step="64" min="64" max="${MAX_PX}" value="${h}"></label></div>` : ""}
       ${draft.seedLock && Number.isInteger(draft.seed) ? `<p class="seedchip">시드 ${draft.seed} 고정 <button type="button" class="ghost mini" id="seedOff">풀기</button></p>` : ""}
       ${notes.length ? `<p class="hint warn">Anlas가 들 수 있음 (문서 기준, 이 앱에서 차감은 재 보지 않음): ${esc(notes.join(" · "))}</p>` : ""}
       <div class="gobar">${busy
-        ? `<button type="button" id="stop" class="ghost big${stopArmed() ? " armed" : ""}">${stopArmed() ? "한 번 더 누르면 취소" : `${esc(phase || "뽑는 중…")} <small>취소는 두 번 누르기</small>`}</button>`
+        ? `<button type="button" id="stop" class="ghost big${stopArmed() ? " armed" : ""}">${stopArmed() ? "한 번 더 누르면 취소" : `${esc(phase || "뽑는 중…")} <span id="genSec">${genSec()}</span> <small>취소는 두 번 누르기</small>`}</button>`
         : `<button type="button" id="go" class="big">뽑기${nChars || nRefs || nBaseNow || (draft.i2i.on && src) ? ` <small>(${[nChars ? `인물 ${nChars}` : "", nRefs ? `참고 ${nRefs}` : nBaseNow ? `기본 바이브 ${nBaseNow}` : "", draft.i2i.on && src ? "이미지→이미지" : ""].filter(Boolean).join(" · ")})</small>` : ""}</button>`}</div>
       ${toolStrip([
         ["ai", "AI 도우미", asking ? "생각 중…" : "", aiInner],
@@ -3177,6 +3255,7 @@ const SCREENS = {
       ${askErr ? `<p class="error" role="alert">${esc(askErr)}</p>` : ""}
       ${reAskBtn()}
       ${quickChips()}
+      ${dictPanel()}
       ${fwChips()}
       <textarea id="ask" rows="3" placeholder="장면, 인물, 분위기를 한국어로" autocomplete="off">${esc(askDraft)}</textarea>
       ${attachBar()}
@@ -3184,7 +3263,6 @@ const SCREENS = {
         ? `<button type="button" id="stopAsk" class="ghost big">눌러서 취소</button>`
         : `<button type="button" id="send" class="big">보내기</button>`}
       ${chat.length ? `<button type="button" class="ghost" id="clearChat">대화 지우기</button>` : ""}
-      ${dictPanel()}
       ${personaEditor()}
       <label for="aiModelQ">대답하는 모델 <span class="hint">${s.aiModel === "custom" ? "직접 입력한 이름은 설정(오른쪽 위 톱니바퀴)에서 고침" : ""}</span></label>
       <select id="aiModelQ">${MODEL_CHOICES.map((m) => `<option value="${m}" ${s.aiModel === m ? "selected" : ""}>${m === "gemini-4-argon" ? "gemini-4-argon (아르곤)" : m}</option>`).join("")}<option value="custom" ${s.aiModel === "custom" ? "selected" : ""}>직접 입력${s.aiModel === "custom" && s.aiCustom ? ` (${esc(s.aiCustom)})` : ""}</option></select>
@@ -3204,9 +3282,10 @@ const SCREENS = {
         <nav class="knav"><a class="back" href="#/keep">‹ 보관함</a><span class="knum">${k + 1} / ${kept.length}</span>
           <span class="kpn">${prev ? `<a href="#/keep/${prev.id}" aria-label="이전(더 새 그림)">‹</a>` : `<span aria-hidden="true">‹</span>`}${next ? `<a href="#/keep/${next.id}" aria-label="다음(더 옛 그림)">›</a>` : `<span aria-hidden="true">›</span>`}</span></nav>
         <figure class="result"><img id="full" alt="보관한 그림" width="${r.w}" height="${r.h}"></figure>
+        ${r.seed != null ? `<p class="kseed">시드 <b>${r.seed}</b> <button type="button" class="ghost mini" id="kSeedCopy">시드 복사</button></p>` : ""}
         <p class="hint kwhen">${r.ext ? `받은 그림${r.name ? ` · ${esc(r.name)}` : ""} · ` : ""}${r.at ? new Date(r.at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : ""}</p>
         <div class="acts two">
-          <button type="button" id="again">다시 뽑기</button>
+          <button type="button" id="again">칸에 불러와 다시 뽑기</button>
           <button type="button" id="kUse" class="ghost">프롬프트만 칸에</button>
           <button type="button" id="share" class="ghost">저장</button>
           <button type="button" id="keepI2i" class="ghost">이미지→이미지로</button>
@@ -3268,7 +3347,7 @@ const SCREENS = {
     const keptN = log.filter((r) => r.verdict === "keep").length;
     return `
       <h2>연결</h2>
-      <p class="hint">NovelAI ${hasTok ? "✓ 토큰 있음" : "✗ 토큰 없음"} · 제미니 ${hasKey ? "✓ 키 있음" : "✗ 키 없음"}</p>
+      <p class="hint" id="connLine" aria-live="polite">NovelAI ${hasTok ? "✓ 토큰 있음" : "✗ 토큰 없음"} · 제미니 ${hasKey ? "✓ 키 있음" : "✗ 키 없음"}</p>
         <label for="token">NovelAI 토큰</label>
         <input id="token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"
           placeholder="pst-…" value="${esc(s.token)}">
@@ -3316,7 +3395,45 @@ const TITLES = { gen: "짤뽑기 최적화판", ai: "비서", keep: "보관함",
 const route = () => (location.hash.replace(/^#\/?/, "") || "gen").split("/");
 let thumbUrls = [];
 let renderSeq = 0, lastScreen = "", genStartY = 0, checkedKey = "";
+// S8: 뽑는 중 걸린 시간(초). 1초마다 그 글자만 바꾼다
+let genAt = 0, genTick = 0;
+const genSec = () => (genAt ? `${Math.round((Date.now() - genAt) / 1000)}초` : "");
 
+// 전문가 검토 7번: 보관 그림은 이 기기에만 있다. 처음 보관할 때 한 번 브라우저에 "정리할 때 지우지 말기"를 부탁한다.
+let persistAsked = false;
+function askPersist() {
+  if (persistAsked || !navigator.storage?.persist) return;
+  persistAsked = true;
+  navigator.storage.persisted().then((yes) => yes || navigator.storage.persist()).then((ok) => {
+    if (!ok) toast("이 브라우저가 보관함을 오래 지켜 주지 않을 수 있음. 가끔 보관함 ‘zip으로’ 내려받아 두기");
+  }).catch(() => {});
+}
+// 전문가 검토 8번: 화면 읽기(TalkBack·VoiceOver)에 알릴 글. index.html의 #live에 넣는다.
+function announce(msg) { const l = document.getElementById("live"); if (!l) return; l.textContent = ""; setTimeout(() => { l.textContent = msg; }, 50); }
+// 전문가 검토 4번: 다시 그리면 누른 버튼이 사라져 포커스가 맨 위로 갔다. 같은 자리를 찾아 되돌린다.
+function focusKey(el) {
+  if (!el || el === document.body || !document.getElementById("screen")?.contains(el)) return null;
+  if (el.id) return `#${CSS.escape(el.id)}`;
+  for (const a of el.attributes) if (a.name.startsWith("data-")) return `[${a.name}="${CSS.escape(a.value)}"]`;
+  return null;
+}
+// 전문가 검토 19번: 브라우저 기본 창(prompt·confirm) 대신 앱 모양 창. 되돌릴 수 없는 일과 이름 받기에만 쓴다.
+function appDialog(msg, { input = false, value = "", ok = "확인", danger = false } = {}) {
+  return new Promise((done) => {
+    const dl = document.createElement("dialog"); dl.className = "appdlg";
+    const p = document.createElement("p"); p.textContent = msg; dl.appendChild(p);
+    let inp = null;
+    if (input) { inp = Object.assign(document.createElement("input"), { type: "text", value, maxLength: 30, autocomplete: "off" }); inp.setAttribute("aria-label", msg); dl.appendChild(inp); inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); dl.close("ok"); } }); }
+    const row = document.createElement("div"); row.className = "acts2";
+    const no = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "취소" });
+    const yes = Object.assign(document.createElement("button"), { type: "button", className: danger ? "danger" : "", textContent: ok });
+    no.addEventListener("click", () => dl.close("")); yes.addEventListener("click", () => dl.close("ok"));
+    row.append(no, yes); dl.appendChild(row);
+    dl.addEventListener("close", () => { const v = dl.returnValue === "ok"; dl.remove(); done(input ? (v ? inp.value.trim().slice(0, 30) : "") : v); });
+    document.body.appendChild(dl); dl.showModal(); (inp || no).focus();
+  });
+}
+const askName = (label, value = "") => appDialog(label, { input: true, value, ok: "저장" });
 function render() {
   const [n, arg] = route();
   if (n === "taste") { location.replace(arg === "conn" ? "#/set" : "#/gen"); return; } // 옛 주소. 화풍·작가 탭은 2026-11-27 사용자 지시로 지움(그림체·품질·기본 빼는 것은 뽑기 탭 ‘고정’에 있음)
@@ -3325,6 +3442,8 @@ function render() {
   // 2026-11-27(사용자: 안 내렸는데 화면이 움직임): 같은 화면을 다시 그릴 때는 스크롤 자리를 지킨다. 화면 전체를 새로 쓰는 사이 높이가 잠깐 줄면 브라우저가 스크롤을 당겨서 튀었다.
   // 일부러 옮기는 스크롤(뽑기 끝, 칸으로 가기, 비서 답)은 render 뒤나 wire 안에서 하므로 그대로 된다.
   const keepY = name === lastScreen ? window.scrollY : null;
+  const fkey = name === lastScreen ? focusKey(document.activeElement) : null;
+  const fsel = fkey && document.activeElement.selectionStart != null ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
   lastScreen = name;
   thumbUrls.forEach((u) => URL.revokeObjectURL(u));
   thumbUrls = [];
@@ -3337,9 +3456,16 @@ function render() {
     if (a.dataset.tab === name) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
   });
-  document.querySelector(".gear")?.toggleAttribute("aria-current", name === "set");
+  const gear = document.querySelector(".gear"); // 전문가 검토 17번: 빈 값은 '아님'으로 읽힌다
+  if (gear) name === "set" ? gear.setAttribute("aria-current", "page") : gear.removeAttribute("aria-current");
   wire(name, arg, seq);
+  if (fkey) {
+    const el = document.querySelector(`#screen ${fkey}`) || document.querySelector(fkey);
+    if (el) { el.focus({ preventScroll: true }); if (fsel) try { el.setSelectionRange(...fsel); } catch { /* 고를 수 없는 칸 */ } }
+  }
+  if (loadBroken && !loadWarned) { loadWarned = true; toast(`저장 데이터를 못 읽어 처음 상태로 열었음. 원래 데이터는 ‘${loadBroken}’에 따로 보관함`); }
 }
+var loadWarned = false;
 
 const $ = (id) => document.getElementById(id);
 const on = (id, ev, fn) => $(id)?.addEventListener(ev, fn);
@@ -3349,12 +3475,13 @@ const on = (id, ev, fn) => $(id)?.addEventListener(ev, fn);
 // expire: 되돌리기 없이 알림이 사라지거나 다른 알림이 덮을 때 한 번 불린다 (버린 그림의 마무리 정리용).
 let toastTimer = null, toastExpire = null;
 function toastDone() { const f = toastExpire; toastExpire = null; f?.(); }
+function toastClose() { clearTimeout(toastTimer); document.querySelector(".toast")?.remove(); toastDone(); }
 function toast(msg, undo, expire) {
   clearTimeout(toastTimer);
   toastDone();
   document.querySelector(".toast")?.remove();
   const t = document.createElement("div");
-  t.className = "toast"; t.setAttribute("role", "status");
+  t.className = "toast"; announce(msg);
   const m = document.createElement("span"); m.textContent = msg; t.appendChild(m);
   toastExpire = expire || null;
   if (undo) {
@@ -3367,11 +3494,11 @@ function toast(msg, undo, expire) {
   toastTimer = setTimeout(() => { t.remove(); toastDone(); }, undo ? 9000 : 4500);
 }
 
-function savePreset(to) {
+async function savePreset(to) {
   const d = store.data;
   const text = tidy(to === "scene" ? d.draft.scene : to === "style" ? d.taste.style : (tidy(d.draft.neg) || d.taste.negative));
   if (!text) return toast("비어 있어서 저장할 게 없음");
-  const name = (prompt("프리셋 이름") || "").trim().slice(0, 30);
+  const name = await askName("프리셋 이름");
   if (!name) return;
   d.presets.unshift({ id: crypto.randomUUID(), name, text, to, kind: "내 것", ...(to === "scene" ? { slot: "rest" } : {}) });
   ui.open.preset = true; ui.presetKind = "내 것";
@@ -3450,7 +3577,7 @@ function wireAsk() {
     const got = d.chat.at(-1);
     if (!(got?.role === "model" && got !== pair[1] && (got.at || 0) >= t0 && d.chat.at(-2)?.text === pair[0].text)) { d.chat.push(...pair); askDraft = keepDraft; store.save(); } // 못 받았으면 옛 답을 되살린다
   });
-  on("clearChat", "click", () => { if (confirm("비서와 한 대화를 지움.")) { d.chat = []; store.save(); } });
+  on("clearChat", "click", () => { const was = d.chat; d.chat = []; store.save(); toast("대화를 지움", () => { d.chat = was; store.save(); }); });
   document.querySelectorAll("[data-quick]").forEach((b) => b.addEventListener("click", () => {
     if (b.dataset.quick === "fix") {
       askDraft = "방금 그림에서 이상한 점: ";
@@ -3475,11 +3602,11 @@ function wireAsk() {
     toast(msg, changed ? () => { unmark?.(); restoreBlocks(before); } : null);
     store.persist(); render();
   }));
-  document.querySelectorAll("[data-pcsave]").forEach((el) => el.addEventListener("click", () => {
+  document.querySelectorAll("[data-pcsave]").forEach((el) => el.addEventListener("click", async () => {
     const [ci, cj] = el.dataset.pcsave.split(":").map(Number);
     const b = parseBlocks(d.chat[ci]?.text || "")[cj], c = b && personFromBlock(b.v);
     if (!c) return toast("인물 태그를 못 읽음");
-    const name = (prompt("인물 프리셋 이름", c.name) || "").trim().slice(0, 30);
+    const name = await askName("인물 프리셋 이름", c.name);
     if (!name) return;
     const pr = { id: crypto.randomUUID(), name, text: c.fixed, outfit: c.outfit, ...(c.neg ? { neg: c.neg } : {}), to: "scene", kind: "인물", slot: "traits", at: "front" };
     d.presets.unshift(pr);
@@ -3488,6 +3615,8 @@ function wireAsk() {
     toast(`‘${name}’을 인물 프리셋으로 저장함 (고정 ${c.fixed.split(", ").length}개 · 기본 의상 ${c.outfit ? c.outfit.split(", ").length : 0}개 · 금지 ${c.neg ? c.neg.split(", ").length : 0}개)`, () => { d.presets = d.presets.filter((x) => x !== pr); store.save(); });
     store.save();
   }));
+  // 2026-12-14 오타쿠 검토 B1: 그림이 화면을 다 차지해 ♥·✕가 밖에 있었다. 그림 위 겹친 버튼은 아래 진짜 버튼을 그대로 누른다(동작 한 곳)
+  document.querySelectorAll("[data-ov]").forEach((el) => el.addEventListener("click", () => $(el.dataset.ov)?.click()));
   document.querySelectorAll("[data-blk]").forEach((el) => el.addEventListener("click", () => {
     const v = blockOf(el.dataset.blk); if (!v) return;
     const before = snapBlocks();
@@ -3500,7 +3629,7 @@ function wireAsk() {
     store.persist();
     if (el.dataset.kind === "scene" && route()[0] === "ai") location.hash = "#/gen"; else render();
   }));
-  // 한 답의 블록을 한 번에 넣는다. 이번 그림 → 인물 → 빼는 것 → 설정 → 화풍·작가(확인창) 순서. 되돌리기 한 번에 전부 돌아간다.
+  // 한 답의 블록을 한 번에 넣는다. 이번 그림 → 인물 → 빼는 것 → 설정 → 화풍·작가(확인창 없이 되돌리기로) 순서. 되돌리기 한 번에 전부 돌아간다.
   const ORDER = ["person", "scene", "char", "refs", "negative", "drop", "params", "style"]; // 인물을 먼저 넣고, 같은 답의 scene(의상 등)이 그 위에 덮는다
   document.querySelectorAll("[data-blkall]").forEach((el) => el.addEventListener("click", () => {
     const i = +el.dataset.blkall, m = d.chat[i]; if (!m) return;
@@ -3540,7 +3669,8 @@ function wireDict() {
   // 이 화면을 열면 기본 사전을 받아 둔다 (처음 비서에게 말할 때만 받던 것을 앞당김). 받은 뒤에는 상태 줄과 찾기 결과만 고쳐 그린다.
   if (!tags && tagsState !== "loading") { tagsState = ""; loadTags().then(upd); upd(); }
   $("dstatus")?.addEventListener("click", (e) => { if (e.target.closest("[data-dretry]")) { tags = null; tagsState = ""; loadTags().then(upd); upd(); } });
-  on("dq", "input", (e) => { ui.dq = e.target.value; const r = $("dres"); if (r) r.innerHTML = dictResults(); });
+  let dqTimer = 0; // D10: 글자마다 1.7만 개를 다시 훑지 않게 120ms 늦춰 받는다
+  on("dq", "input", (e) => { ui.dq = e.target.value; clearTimeout(dqTimer); dqTimer = setTimeout(() => { const r = $("dres"); if (r) r.innerHTML = dictResults(); }, 120); });
   $("dres")?.addEventListener("click", async (e) => {
     if (e.target.closest("#dDan")) {
       const q = ui.dq.trim(); ui.dDan = { q, text: "단부루에서 찾는 중…" }; upd();
@@ -3613,14 +3743,17 @@ function wirePersona() {
   document.querySelectorAll("[data-eon]").forEach((el) => el.addEventListener("change", () => { const e = extraOf(el, "eon"); if (e) { e.on = el.checked; store.save(); } }));
   document.querySelectorAll("[data-edel]").forEach((el) => el.addEventListener("click", () => {
     const e = extraOf(el, "edel");
-    if (!e || !confirm(`‘${e.name || "내 조각"}’ 조각을 지움.`)) return;
+    if (!e) return;
+    const at = pc.extra.indexOf(e);
     pc.extra = pc.extra.filter((x) => x !== e); store.save();
+    toast(`‘${e.name || "내 조각"}’ 조각을 지움`, () => { pc.extra.splice(at, 0, e); store.save(); });
   }));
   on("autoState", "change", (e) => { pc.auto.state = e.target.checked; store.persist(); refresh(); });
   on("autoCand", "change", (e) => { pc.auto.cand = e.target.checked; store.persist(); });
   on("pReset", "click", () => {
-    if (!confirm("고친 조각, 내 조각, 켜고 끈 것을 전부 지우고 기본 지시문으로 돌림.")) return;
+    const before = JSON.stringify(d.persona);
     d.persona = normPersona(null); store.save();
+    toast("기본 지시문으로 돌림", () => { d.persona = normPersona(JSON.parse(before)); store.save(); });
   });
 }
 
@@ -3674,7 +3807,7 @@ function wireVault(id) {
     try { await navigator.clipboard.writeText(all); toast(`블록 ${v.blocks.length}개를 복사함`); } catch { toast("복사 못 함"); }
   });
   on("vDel", "click", async () => {
-    if (!confirm("받은 자료에서 지움. 되돌릴 수 없음.")) return;
+    if (!await appDialog("받은 자료에서 지움. 되돌릴 수 없음.", { ok: "지우기", danger: true })) return;
     await vaultDelRow(v.id).catch(() => {});
     await loadVault();
     location.hash = "#/vault";
@@ -3702,16 +3835,29 @@ function keepSlots(r) {
   const rows = SLOT_KEYS.filter((k) => tg(sl[k])).map((k) => `<div class="kf kslot"><div class="kfh"><span>${esc(SLOT_NAMES[k])}${has ? "" : " <small>(짐작)</small>"}</span><button type="button" class="ghost mini" data-kcopy="slot:${k}">복사</button></div><p class="kfv">${esc(tg(sl[k]))}</p></div>`);
   return rows.length ? rows.join("") : `<div class="kf"><div class="kfh"><span>그림</span></div><p class="kfv">—</p></div>`;
 }
+// 전문가 검토 14번: 다시 그릴 때마다 썸네일을 전부 다시 읽던 것을, id별로 기억해 두고 화면에 보일 때만 읽는다.
+const thumbCache = new Map(); // id → 썸네일 주소 (지울 때·너무 많을 때만 버림)
+var thumbObs = null;
+function thumbDrop(id) { const u = thumbCache.get(id); if (u) { URL.revokeObjectURL(u); thumbCache.delete(id); } }
+function thumbPut(a, u) { const badge = a.querySelector(".kbadge")?.outerHTML || ""; a.innerHTML = `<img src="${u}" alt="" loading="lazy">${badge}`; }
+async function thumbLoad(a, seq) {
+  const id = a.dataset.thumb;
+  let bad = false;
+  const row = await imgGet(id).catch(() => { bad = true; return null; });
+  if (seq !== renderSeq || !a.isConnected) return;
+  if (!row) { a.textContent = bad ? "못 읽음" : "그림 없음"; return; }
+  if (!thumbCache.has(id)) {
+    if (thumbCache.size >= 600) thumbDrop(thumbCache.keys().next().value);
+    thumbCache.set(id, URL.createObjectURL(row.thumb || row.full));
+  }
+  thumbPut(a, thumbCache.get(id));
+}
 function fillThumbs(seq) {
-  document.querySelectorAll("[data-thumb]").forEach(async (a) => {
-    let bad = false;
-    const row = await imgGet(a.dataset.thumb).catch(() => { bad = true; return null; });
-    if (seq !== renderSeq) return;
-    if (!row) { a.textContent = bad ? "못 읽음" : "그림 없음"; return; }
-    const u = URL.createObjectURL(row.thumb || row.full);
-    thumbUrls.push(u);
-    const badge = a.querySelector(".kbadge")?.outerHTML || "";
-    a.innerHTML = `<img src="${u}" alt="" loading="lazy">${badge}`;
+  thumbObs?.disconnect();
+  thumbObs = "IntersectionObserver" in window ? new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { thumbObs.unobserve(e.target); thumbLoad(e.target, seq); } }), { rootMargin: "600px" }) : null;
+  document.querySelectorAll("[data-thumb]").forEach((a) => {
+    const u = thumbCache.get(a.dataset.thumb);
+    if (u) thumbPut(a, u); else if (thumbObs) thumbObs.observe(a); else thumbLoad(a, seq);
   });
 }
 
@@ -3858,7 +4004,7 @@ function wire(name, arg, seq) {
     }));
     document.querySelectorAll("[data-rdel]").forEach((el) => el.addEventListener("click", async () => {
       const r = byId(el, "rdel"); if (!r) return;
-      if (!confirm(`‘${r.name}’을 서랍에서 지움. 이 그림을 쓴 옛 기록의 ‘다시 뽑기’에 안 따라옴.`)) return;
+      if (!await appDialog(`‘${r.name}’을 서랍에서 지움. 이 그림을 쓴 옛 기록의 ‘다시 뽑기’에 안 따라옴.`, { ok: "지우기", danger: true })) return;
       await refDel(r.id).catch(() => {});
       URL.revokeObjectURL(r.url);
       refs = refs.filter((x) => x !== r);
@@ -3889,12 +4035,15 @@ function wire(name, arg, seq) {
     i2("i2iNoise", "noise", "i2n");
 
     // 생성 설정
-    on("sampler", "change", (e) => { d.settings.sampler = e.target.value; store.save(); });
-    on("noise", "change", (e) => { d.settings.noise = e.target.value; store.save(); });
-    on("steps", "change", (e) => { d.settings.steps = clamp(e.target.value, 1, MAX_STEPS, DEFAULT_STEPS); store.save(); });
-    on("scale", "change", (e) => { d.settings.scale = clamp(e.target.value, 0, 10, 5); store.save(); });
-    on("cfgRescale", "change", (e) => { d.settings.cfgRescale = clamp(e.target.value, 0, 1, 0); store.save(); });
-    on("variety", "change", (e) => { d.settings.variety = e.target.checked; store.save(); });
+    // 2026-12-14 오타쿠 검토 C2: 여기서 store.save()(화면 전체 다시 그림)를 하면 위쪽 Anlas 안내가 생기며 칸이 46px 밀려,
+    // 칸을 고친 직후 '고정' 체크가 헛눌렸다. 생성값은 저장만 하고 화면은 그대로 두며, 안내는 이 칸 밑(#advNote)에서 그 자리에서 바꾼다.
+    const keep = () => { store.persist(); const n = $("advNote"); if (n) { const t = anlasNotes(d.settings, d.draft); n.textContent = t.length ? `Anlas가 들 수 있음: ${t.join(" · ")}` : ""; } };
+    on("sampler", "change", (e) => { d.settings.sampler = e.target.value; keep(); });
+    on("noise", "change", (e) => { d.settings.noise = e.target.value; keep(); });
+    on("steps", "change", (e) => { d.settings.steps = clamp(e.target.value, 1, MAX_STEPS, DEFAULT_STEPS); e.target.value = d.settings.steps; keep(); });
+    on("scale", "change", (e) => { d.settings.scale = clamp(e.target.value, 0, 10, 5); e.target.value = d.settings.scale; keep(); });
+    on("cfgRescale", "change", (e) => { d.settings.cfgRescale = clamp(e.target.value, 0, 1, 0); e.target.value = d.settings.cfgRescale; keep(); });
+    on("variety", "change", (e) => { d.settings.variety = e.target.checked; keep(); });
 
     // 프리셋
     document.querySelectorAll("[data-pkind]").forEach((b) => b.addEventListener("click", () => { ui.presetKind = b.dataset.pkind; ui.pedit = null; ui.pput = null; ui.open.preset = true; render(); }));
@@ -3918,9 +4067,9 @@ function wire(name, arg, seq) {
       autoRef(key, p);
     }));
     document.querySelectorAll("[data-pputcancel]").forEach((b) => b.addEventListener("click", () => { ui.pput = null; render(); }));
-    document.querySelectorAll("[data-pdel]").forEach((b) => b.addEventListener("click", () => {
+    document.querySelectorAll("[data-pdel]").forEach((b) => b.addEventListener("click", async () => {
       const p = d.presets.find((x) => x.id === b.dataset.pdel);
-      if (!p || !confirm(`‘${p.name || "이름 없음"}’ 프리셋을 지움.`)) return;
+      if (!p || !await appDialog(`‘${p.name || "이름 없음"}’ 프리셋을 지움. 그림도 같이 지워짐.`, { ok: "지우기", danger: true })) return;
       d.presets = d.presets.filter((x) => x !== p); ui.pedit = null;
       pimgDel(`own:${p.id}`).catch(() => {}).then(loadPimgs).then(render);
       store.save();
@@ -4069,7 +4218,7 @@ function wire(name, arg, seq) {
     });
     on("kSave", "click", () => { const ids = [...ui.ksel]; if (!ids.length) return toast("고른 그림이 없음"); saveKeptMany(ids); });
     on("kZip", "click", () => { const ids = [...ui.ksel]; if (!ids.length) return toast("고른 그림이 없음"); exportImages(ids); });
-    on("kDel", "click", () => { const ids = [...ui.ksel]; if (!ids.length) return toast("고른 그림이 없음"); if (confirm(`고른 ${ids.length}장을 보관함에서 지움.`)) removeKeptMany(ids); });
+    on("kDel", "click", () => { const ids = [...ui.ksel]; if (!ids.length) return toast("고른 그림이 없음"); removeKeptMany(ids); }); // 9초 되돌리기가 있다
   }
   if (name === "keep" && arg) {
     const rec = d.log.find((r) => r.id === arg);
@@ -4083,6 +4232,18 @@ function wire(name, arg, seq) {
       thumbUrls.push(u);
       $("full").src = u;
     });
+    // S6: 시드 한 번에 복사, 그림을 옆으로 밀어 이전·다음
+    on("kSeedCopy", "click", async (e) => { try { await navigator.clipboard.writeText(String(rec.seed)); e.target.textContent = "복사함"; } catch { toast("복사를 못 함"); } });
+    {
+      const fig = document.querySelector(".knav ~ figure.result"); let x0 = null, y0 = 0;
+      fig?.addEventListener("touchstart", (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+      fig?.addEventListener("touchend", (e) => {
+        if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
+        if (Math.abs(dx) < 60 || Math.abs(dy) > Math.abs(dx)) return;
+        const go = document.querySelectorAll(".kpn a")[dx > 0 ? 0 : 1]; // 오른쪽으로 밀면 이전(더 새 그림)
+        if (go && (dx > 0 ? go.textContent === "‹" : go.textContent === "›")) location.hash = go.getAttribute("href");
+      });
+    }
     on("again", "click", () => {
       d.draft.slots = rec.slots ? normSlots(rec.slots) : normSlots(null, rec.scene); syncScene();
       d.draft.seed = Number.isInteger(rec.seed) ? rec.seed : null; d.draft.seedLock = Number.isInteger(rec.seed);
@@ -4139,7 +4300,7 @@ function wire(name, arg, seq) {
       if (!blob) return toast("그림을 아직 못 읽음");
       if (await toRefs(blob, label)) location.hash = "#/gen";
     });
-    on("del", "click", () => { if (confirm("이 그림을 지움. 되돌릴 수 없음.")) removeKept(arg); });
+    on("del", "click", () => removeKept(arg));
     document.querySelectorAll("[data-kcopy]").forEach((b) => b.addEventListener("click", async () => {
       const kc = b.dataset.kcopy, sk = kc.startsWith("slot:") ? kc.slice(5) : null, ch = kc.match(/^char:(\d+)(?::(\w+))?$/);
       if (ch) {
@@ -4155,10 +4316,11 @@ function wire(name, arg, seq) {
     }));
   }
   if (name === "set") {
-    on("token", "input", (e) => { d.settings.token = e.target.value.trim(); store.persist(); });
+    const conn = () => { const c = $("connLine"); if (c) c.textContent = `NovelAI ${d.settings.token.trim() ? "✓ 토큰 있음" : "✗ 토큰 없음"} · 제미니 ${d.settings.aiKey.trim() ? "✓ 키 있음" : "✗ 키 없음"}`; }; // S1
+    on("token", "input", (e) => { d.settings.token = e.target.value.trim(); store.persist(); conn(); });
     on("model", "change", (e) => { d.settings.model = e.target.value; store.save(); });
     on("customModel", "input", (e) => { d.settings.customModel = e.target.value.trim(); store.persist(); });
-    on("aiKey", "input", (e) => { d.settings.aiKey = e.target.value.trim(); store.persist(); });
+    on("aiKey", "input", (e) => { d.settings.aiKey = e.target.value.trim(); store.persist(); conn(); });
     on("aiModel", "change", (e) => { d.settings.aiModel = e.target.value; store.save(); });
     on("aiCustom", "input", (e) => { d.settings.aiCustom = e.target.value.trim(); store.persist(); });
     on("export", "click", () => {
@@ -4174,7 +4336,7 @@ function wire(name, arg, seq) {
     on("jsonFile", "change", async (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) importJson(await f.text()); });
     on("pasteGo", "click", () => pasteToPiece($("pasteIn")?.value));
     on("reset", "click", async () => {
-      if (!confirm("화풍·작가, 빼는 것, 기록, 보관한 그림, 참고 그림, 프리셋 그림, 받은 자료, 대화, 토큰과 키를 전부 지움. 되돌릴 수 없음.")) return;
+      if (!await appDialog("화풍·작가, 빼는 것, 기록, 보관한 그림, 참고 그림, 프리셋 그림, 받은 자료, 대화, 토큰과 키를 전부 지움. 되돌릴 수 없음.", { ok: "전부 지우기", danger: true })) return;
       await imgClear().catch(() => {});
       await refClear().catch(() => {});
       await srcClear().catch(() => {});
@@ -4192,7 +4354,7 @@ function wire(name, arg, seq) {
 }
 
 // 탭을 바꾸면 그 탭 맨 위에서 시작한다(전에는 앞 탭의 스크롤 위치가 남아 비서 탭이 대화 중간에서 열렸다). 비서 탭만 마지막 대화로 간다.
-addEventListener("hashchange", () => { errMsg = ""; askErr = ""; ui.bq = ""; ui.vShow = 40; ui.vOpen = new Set(); if (route()[0] === "ai") scrollAi = true; else scrollTo({ top: 0 }); if (route()[0] !== "keep") ui.ksel = null; render(); });
+addEventListener("hashchange", () => { errMsg = ""; askErr = ""; ui.bq = ""; ui.vShow = 40; ui.vOpen = new Set(); if (route()[0] === "ai") scrollAi = true; else scrollTo({ top: 0 }); if (route()[0] !== "keep") ui.ksel = null; render(); if (route()[0] !== "ai") $("screen")?.focus({ preventScroll: true }); });
 if (route()[0] === "ai") scrollAi = true;
 shownVals = Object.fromEntries(TRACK.map((k) => [k, valOf(k)])); // 바뀐 칸 표시의 처음 기준: 앱을 연 때의 값 (비서 탭에서 먼저 바꿔도 뽑기 탭에서 보이게)
 render();
@@ -4201,5 +4363,14 @@ Promise.allSettled([loadRefs(), loadSrc(), loadPimgs(), loadVault()]).then(rende
 // 참고 그림은 IndexedDB에서 읽어 와야 해서 한 박자 늦게 그린다
 
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
-  addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+  // 전문가 테스트 2026-12-15: 맨 위 await(slots.json) 때문에 load가 이 줄보다 먼저 지나가 등록이 한 번도 안 됐다. 이미 끝났으면 바로 등록한다.
+  const reg = () => navigator.serviceWorker.register("sw.js").catch((e) => console.warn("오프라인 준비 실패", e));
+  if (document.readyState === "complete") reg(); else addEventListener("load", reg);
+  // 전문가 검토 13번: 새 버전이 깔리면 알린다(처음 깔릴 때는 빼고, 뽑는 중이면 끝난 뒤에)
+  const hadSw = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!hadSw) return;
+    const tell = () => (busy || asking ? setTimeout(tell, 2000) : toast("새 버전이 깔림. 새로 고치면 바뀐 것이 보임"));
+    tell();
+  });
 }

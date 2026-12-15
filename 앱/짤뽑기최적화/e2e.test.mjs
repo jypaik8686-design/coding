@@ -103,7 +103,7 @@ test("비서 인물: 프리셋 이름이면 그 인물로, 새 인물은 프리�
   p.on("dialog", (d) => d.accept(d.defaultValue()));
   await ask("키아나로"); await p.click('.qreply [data-kind="person"]'); await p.waitForTimeout(200);
   assert.match((await data()).draft.slots.traits, /silver hair/);
-  await ask("새 인물"); await p.click('.qreply [data-kind="person"]'); await p.click(".qreply [data-pcsave]"); await p.waitForTimeout(300);
+  await ask("새 인물"); await p.click('.qreply [data-kind="person"]'); await p.click(".qreply [data-pcsave]"); await p.click("dialog.appdlg[open] button:not(.ghost)"); await p.waitForTimeout(300); // 이름은 앱 모양 창(전문가 검토 19번)
   const d = await data();
   assert.equal(d.presets[0].name, "분홍"); assert.match(d.presets[0].outfit, /maid/); assert.doesNotMatch(d.presets[0].text, /maid/);
   assert.deepEqual(errs, []); await p.close();
@@ -342,7 +342,7 @@ test("인물 금지 태그: person 블록의 neg 줄이 빼는 것·인물별 �
   assert.doesNotMatch(d.draft.slots.traits + d.draft.slots.outfit, /neg|glasses|short hair/);
   await p.click("#go"); await p.waitForTimeout(800);
   assert.match(gens.at(-1).parameters.negative_prompt, /short hair, black hair, glasses/);
-  await p.click(".qreply [data-pcsave]"); await p.waitForTimeout(300);
+  await p.click(".qreply [data-pcsave]"); await p.click("dialog.appdlg[open] button:not(.ghost)"); await p.waitForTimeout(300); // 이름은 앱 모양 창(전문가 검토 19번)
   d = await data();
   assert.equal(d.presets[0].name, "분홍"); assert.equal(d.presets[0].neg, "short hair, black hair, glasses");
   await ask("둘"); await p.click(".qreply [data-pplall]"); await p.waitForTimeout(300);
@@ -556,5 +556,75 @@ test("방해 태그 빼기: drop 블록은 장면 칸·이번 빼는 것에서 �
   await p.click("#undrop"); await p.waitForTimeout(200);
   assert.equal((await data()).draft.drop, "");
   assert.match(await p.evaluate(() => document.getElementById("sprevtxt")?.textContent || ""), /dappled sunlight/);
+  assert.deepEqual(errs, []); await p.close();
+});
+
+// 2026-12-14 오타쿠 검토 고침
+test("칸 안 자동완성: 한국어로 치면 후보 칩이 뜨고, 누르면 태그로 바뀌어 저장된다", async () => {
+  const { p, errs, data } = await open({ draft: { slots: { ...slots, outfit: "" } } });
+  await p.evaluate(() => { const el = document.getElementById("slot-outfit"); el.closest("details")?.setAttribute("open", ""); el.focus(); });
+  await p.keyboard.type("교복"); await p.waitForSelector(".acbox [data-ac]", { timeout: 4000 });
+  const first = (await p.locator(".acbox [data-ac]").first().textContent()).split(" ")[0];
+  assert.equal(first, "school");
+  await p.locator(".acbox [data-ac]").first().dispatchEvent("pointerdown"); await p.waitForTimeout(200);
+  assert.equal((await data()).draft.slots.outfit, "school uniform, ");
+  assert.equal(await p.locator(".acbox").count(), 0);
+  assert.deepEqual(errs, []); await p.close();
+});
+test("비서 배경: 배경 깔기가 꺼져 있어도 배경 줄을 넣으면 같이 켜진다 (C1)", async () => {
+  const { p, errs, data, ask } = await open({ settings: { aiKey: "x", bgOn: false }, draft: { slots } }, "```scene\nbg: night city\n```");
+  await ask("a"); await p.click('.qreply [data-kind="scene"]'); await p.waitForTimeout(200);
+  const d = await data();
+  assert.equal(d.draft.slots.bg, "night city"); assert.equal(d.settings.bgOn, true);
+  assert.deepEqual(errs, []); await p.close();
+});
+test("사전 칩: 들어갈 칸이 보이고, 이미 든 태그는 ✓, 영어로 찾으면 칩 한 줄 (D6·D7)", async () => {
+  const { p, errs } = await open({ draft: { slots: { ...slots, traits: "blonde hair" } } });
+  await p.evaluate(() => { location.hash = "#/ai"; }); await p.waitForTimeout(400);
+  await p.evaluate(() => { document.getElementById("dq").closest("details")?.setAttribute("open", ""); });
+  await p.fill("#dq", "blonde"); await p.waitForTimeout(500);
+  assert.equal(await p.locator(".chips.eng").count(), 1);
+  assert.equal(await p.locator(".drow").count(), 0);
+  const on = p.locator('.chip.on[data-dadd="blonde hair"]').first();
+  assert.ok((await on.textContent()).startsWith("✓"));
+  assert.match(await on.textContent(), /→특징/);
+  assert.deepEqual(errs, []); await p.close();
+});
+test("망가진 저장 데이터는 덮어쓰지 않고 다른 키에 원래 글을 남긴다 (전문가 검토 1번)", async () => {
+  const { p, errs } = await openRaw("{이건 JSON이 아님");
+  await p.waitForTimeout(500);
+  const kept = await p.evaluate((k) => Object.keys(localStorage).filter((x) => x.startsWith(`${k}/깨짐-`)).map((x) => localStorage.getItem(x)), KEY);
+  assert.deepEqual(kept, ["{이건 JSON이 아님"]);
+  assert.match(await p.locator(".toast").textContent(), /못 읽어/);
+  assert.deepEqual(errs, []); await p.close();
+});
+test("크기 버튼을 눌러 다시 그려도 포커스가 그 버튼에 남는다 (전문가 검토 4번)", async () => {
+  const { p, errs } = await open({});
+  await p.evaluate(() => document.querySelector("[data-size]").closest("details")?.setAttribute("open", ""));
+  const b = p.locator("[data-size]").nth(1); const key = await b.getAttribute("data-size");
+  await b.focus(); await p.keyboard.press("Enter"); await p.waitForTimeout(250);
+  assert.equal(await p.evaluate(() => document.activeElement?.dataset?.size), key);
+  assert.equal(await p.locator(`[data-size="${key}"]`).getAttribute("aria-pressed"), "true");
+  assert.deepEqual(errs, []); await p.close();
+});
+test("두 번째 열 때는 망이 끊겨도 뜬다 (전문가 검토 16번)", async () => {
+  const { p, errs } = await open({});
+  const st = await p.evaluate(() => Promise.race([navigator.serviceWorker.ready.then(() => "ready"), new Promise((r) => setTimeout(() => r("timeout"), 8000))]));
+  assert.equal(st, "ready", "서비스워커가 준비되지 않음");
+  await p.reload(); await p.waitForSelector("#go");
+  await p.waitForTimeout(500);
+  await p.context().setOffline(true);
+  await p.reload(); await p.waitForSelector("#go", { timeout: 8000 });
+  await p.context().setOffline(false);
+  assert.deepEqual(errs.filter((e) => !/net::|Failed to fetch|ERR_INTERNET/.test(e)), []); await p.close();
+});
+test("프리셋 이름은 앱 모양 창으로 받는다 (전문가 검토 19번)", async () => {
+  const { p, errs, data } = await open({ draft: { slots: { ...slots, pose: "standing" } } });
+  await p.evaluate(() => document.getElementById("saveScene").closest("details")?.setAttribute("open", ""));
+  await p.click("#saveScene");
+  await p.waitForSelector("dialog.appdlg[open] input");
+  await p.fill("dialog.appdlg input", "서 있기"); await p.keyboard.press("Enter"); await p.waitForTimeout(250);
+  assert.equal(await p.locator("dialog.appdlg").count(), 0);
+  assert.ok((await data()).presets.some((x) => x.name === "서 있기"));
   assert.deepEqual(errs, []); await p.close();
 });

@@ -83,8 +83,8 @@ input[type="text"], input[type="search"], textarea, select {
   color: var(--ink); background: var(--card);
   border: 1px solid var(--line); border-radius: var(--radius);
 }
-input:focus-visible, textarea:focus-visible, button:focus-visible, .tabs a:focus-visible {
-  outline: 2px solid var(--accent); outline-offset: 2px;
+input:focus-visible, textarea:focus-visible, button:focus-visible, select:focus-visible, summary:focus-visible, a:focus-visible, .tabs a:focus-visible {
+  outline: 2px solid var(--accent-ink); outline-offset: 2px; /* 전문가 검토 10번: 바탕 대비 6:1 (전에는 2.7:1) */
 }
 button {
   min-height: 46px; padding: 0 18px; font: inherit; font-weight: 600;
@@ -215,7 +215,7 @@ button.big small { font-weight: 400; font-size: 12px; opacity: .85; }
 .char { margin-top: 12px; padding: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); display: grid; gap: 8px; }
 .charhead { display: flex; align-items: center; justify-content: space-between; }
 .char textarea { min-height: 72px; }
-.posgrid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; width: 180px; max-width: 100%; }
+.posgrid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; width: 240px; max-width: 100%; }
 .posgrid button { min-height: 0; aspect-ratio: 1; padding: 0; border-radius: 6px; background: var(--card); border: 1px solid var(--line); }
 .posgrid button.on { background: var(--accent); border-color: var(--accent-ink); }
 
@@ -657,3 +657,124 @@ details.ck li { display: flex; justify-content: space-between; gap: 8px; align-i
 details.ck li.no { color: var(--danger); }
 details.ck li small { color: var(--dim); }
 .ckmiss { color: var(--danger); font-weight: 600; }
+#advNote:empty { display: none; }
+/* 2026-12-14 B1: 그림 위 보관·버림 (엄지 자리, 56px) */
+figure.result { position: relative; }
+.result .ovl { position: absolute; right: 10px; bottom: 44px; display: flex; gap: 10px; }
+.result .ovl button { width: 56px; height: 56px; min-height: 56px; padding: 0; border-radius: 50%; font-size: 26px; line-height: 1; background: color-mix(in srgb, #000 55%, transparent); color: #fff; border: 1px solid color-mix(in srgb, #fff 35%, transparent); backdrop-filter: blur(4px); }
+.result .ovl button.on { color: #ff5c8a; }
+/* 2026-12-14 B3: 보관함 고르기 줄 글자가 한두 글자씩 부서졌다. 줄을 넘기되 버튼 글은 안 쪼갬 */
+.kbar { flex-wrap: wrap; row-gap: 6px; }
+.kbar b, .kbar button { white-space: nowrap; flex: 0 0 auto; }
+.kbar b { margin-right: auto; }
+/* 2026-12-14 칸 안 태그 자동완성 */
+.acbox { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; }
+.acbox .chip { min-height: 44px; }
+.acbox .chip.on { opacity: .6; }
+
+/* 2026-12-15 편의성 남은 것: S2 누르기 쉬운 크기, S4 긴 글 줄바꿈, S6 시드 줄, D6 칩 칸 표시 */
+button.mini { min-height: 44px; }
+.kfh button { min-height: 44px; }
+.diag li p, .diag li, .hint { overflow-wrap: anywhere; }
+.kseed { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0 0; font-size: 14px; }
+.kseed b { font-variant-numeric: tabular-nums; }
+.chip .slotk { margin-left: 4px; opacity: .65; font-size: 11px; }
+.chip.on { opacity: .7; }
+.chips.eng { margin: 6px 0; }
+
+/* 2026-12-15 전문가 검토: 12 키보드로 옮긴 칸이 아래 띠에 가리지 않게, 8 화면 읽기 전용 알림 칸 */
+html { scroll-padding-bottom: 150px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* 2026-12-15 전문가 검토 19번: 앱 모양 확인·이름 창 */
+dialog.appdlg { max-width: min(92vw, 420px); border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); color: inherit; padding: 16px; }
+dialog.appdlg::backdrop { background: rgb(0 0 0 / .6); }
+dialog.appdlg p { margin: 0 0 12px; white-space: pre-line; line-height: 1.5; max-height: 60vh; overflow: auto; }
+dialog.appdlg input { width: 100%; margin-bottom: 12px; }
+dialog.appdlg .acts2 { display: flex; gap: 8px; justify-content: flex-end; }
+dialog.appdlg button { min-height: 44px; }
+dialog.appdlg button.danger { background: var(--accent); }
+
+/* ══ 2026-12-15 디자인 v2: Linear·Vercel풍 미니멀 (사용자 "디자인 좀 깔끔하개", 고른 것 "Linear·Vercel풍 미니멀", 뽑기·비서 화면) ══
+   규칙은 같은 폴더 DESIGN.md. 이 층이 맨 끝에서 위의 옛 층을 덮는다.
+   회색조 + 포인트 색 하나(라벤더), 1px 얇은 선, 모서리 8px(칩 6px), 그림자·그레인·금색 없음. 누르는 곳 높이 44px은 그대로. */
+:root {
+  --bg: #08090a; --card: #0f1011; --card2: #141516; --card3: #18191a;
+  --line: #23252a; --line2: #34343a;
+  --ink: #f7f8f8; --ink2: #d0d6e0; --dim: #8a8f98; --dim2: #62666d;
+  --accent: #5e6ad2; --accent-ink: #828fff; --gold: var(--dim);
+  --danger: #eb5757; --radius: 8px;
+}
+html, body { background: var(--bg); }
+body { font-size: 15px; letter-spacing: -0.01em; -webkit-font-smoothing: antialiased; }
+body::before { display: none; } /* 필름 그레인 끔 */
+
+/* 머리줄·탭: 배경 그대로, 아래·위 한 줄 */
+.bar { background: var(--bg); border-bottom: 1px solid var(--line); z-index: 20; }
+.bar h1 { color: var(--ink); font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+.gear[aria-current] { color: var(--ink); }
+.tabs { background: var(--bg); border-top: 1px solid var(--line); z-index: 20; }
+.tabs a { color: var(--dim2); }
+.tabs a[aria-current="page"] { color: var(--ink); }
+
+/* 글자 크기 단계: 15 본문 · 13 보조 · 12 작은 글 */
+label, .hint, .notice { font-size: 13px; color: var(--dim); }
+.hint.warn, .error { color: var(--danger); }
+.sec > summary { font-size: 14px; font-weight: 500; color: var(--ink); }
+.sec > summary small { color: var(--dim2); font-weight: 400; }
+
+/* 입력 칸: 면 하나 + 얇은 테두리, 누르면 라벤더 테두리 */
+input[type="text"], input[type="search"], input[type="password"], input[type="number"], textarea, select {
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: none; color: var(--ink);
+}
+input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+::placeholder { color: var(--dim2); }
+
+/* 버튼: 기본은 면, ghost는 선, 채운 색은 '뽑기'·'보내기'만 */
+button { border-radius: var(--radius); background: var(--card2); border: 1px solid var(--line); color: var(--ink); font-size: 14px; font-weight: 500; box-shadow: none; }
+button.ghost { background: transparent; border: 1px solid var(--line); color: var(--ink2); }
+button:hover:not([disabled]) { border-color: var(--line2); }
+button.danger { background: transparent; border-color: color-mix(in srgb, var(--danger) 50%, var(--line)); color: var(--danger); }
+button.mini { background: none; border: 0; color: var(--dim); }
+button.big, .gobar #go, #send { background: var(--accent); border: 1px solid var(--accent); color: #fff; font-weight: 600; letter-spacing: 0; text-indent: 0; box-shadow: none; border-radius: var(--radius); }
+button.big small { color: color-mix(in srgb, #fff 75%, transparent); }
+.gobar #go { font-size: 15px; }
+.gobar { background: linear-gradient(to top, var(--bg) 70%, transparent); }
+
+/* 칩: 알약 대신 6px 모서리, 고른 것은 면을 밝게 + 라벤더 점 */
+.chip, .tfw button, .pchips .chip { border-radius: 6px; background: transparent; border: 1px solid var(--line); color: var(--ink2); font-size: 13.5px; font-weight: 400; padding: 0 12px; }
+.chip.on, .tfw button.on, .tfw button[aria-pressed="true"], .chip[aria-pressed="true"] { background: var(--card3); border-color: var(--line2); color: var(--ink); }
+.chip.on::before, .tfw button.on::before, .tfw button[aria-pressed="true"]::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 7px; border-radius: 50%; background: var(--accent-ink); vertical-align: middle; }
+.chip small { color: var(--dim2); }
+.tfw .pkl { color: var(--dim2); font-size: 12px; }
+
+/* 접는 칸·묶음: 상자 없이 얇은 선으로만 나눈다 */
+.sec { border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; }
+.sec > summary::after { opacity: .5; }
+.slothead .num { color: var(--dim); border-color: var(--line2); }
+.scenehead { border-top-color: var(--line); }
+.scenehead b { color: var(--ink); }
+
+/* 도구 버튼 격자·바로가기 칸: 같은 높이, 얇은 선 */
+.tools button, .qs button, .qsum button { background: var(--card); border: 1px solid var(--line); color: var(--ink2); font-size: 13.5px; }
+.seg { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
+.seg button { background: transparent; border: 0; color: var(--dim); }
+.seg button.on, .seg button[aria-pressed="true"] { background: var(--card3); color: var(--ink); }
+.seg button small { color: var(--dim2); }
+
+/* 그림 자리: 액자 모서리 대신 얇은 테두리 */
+.result, .stage { border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
+.result::before, .result::after, .stage::before, .stage::after { display: none; }
+
+/* 비서 말풍선: 내 말은 면, 비서 말은 선 없이 글만 */
+.msg { border-radius: var(--radius); }
+.msg.me { background: var(--card3); border: 1px solid var(--line); }
+.msg.ai { background: transparent; border: 0; padding-left: 0; padding-right: 0; }
+.qreply { border-left: 2px solid var(--line2); padding-left: 12px; }
+
+/* 알림: 진홍 세로선 → 면 + 선 */
+.toast { background: var(--card3); border: 1px solid var(--line2); border-radius: var(--radius); color: var(--ink); box-shadow: 0 8px 24px rgb(0 0 0 / .4); }
+.toast .undo { color: var(--accent-ink); background: none; border: 0; }
+.notice { border-left-color: var(--line2); }
+dialog.appdlg { background: var(--card); border-color: var(--line2); }
+dialog.appdlg button.danger { background: transparent; }
