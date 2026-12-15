@@ -1,0 +1,14 @@
+{
+  "name": "오픈라우터놀이터",
+  "short_name": "오픈라우터놀이터",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#171a21",
+  "theme_color": "#171a21",
+  "lang": "ko",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
