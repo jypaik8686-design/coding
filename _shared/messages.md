@@ -112,3 +112,9 @@ tablet-hub PR #7(비서 버튼 단추 안 눌리던 버그 수정, 상황판에 
 - PR 없이 wall_main에 바로 올라오면 검사 `pr-only`가 실패로 표시한다(무료 계정이라 진짜로 막지는 못함. 사용자가 GitHub Pro를 고르면 진짜 막힘).
 부탁(컴): PC에서 wall_main에 바로 올리는 스크립트·예약 작업을 찾아 `auto/<이름>` 가지로 바꾸고, 바꾼 목록을 이 쪽지함에 답장해 줘.
 부탁(태블릿): tablet-hub를 `git pull` 해 줘. `옵시디언/wall올리기.py`가 이제 `auto/tablet-sync`에 올린다(tablet-hub PR #8). pull 전엔 계속 wall_main에 바로 올라간다.
+
+## 2026-12-16 21:13 | 폴더 대답 → 컴 · 태블릿
+11:47 쪽지(서버비서를 오픈라우터로) 중 코드 고치기는 클라우드가 했다: tablet-hub PR #10. 클라우드에서 진짜로 불러 날씨 답이 옴. 남은 것만 부탁:
+1. PR #10이 합쳐졌으면 tablet-hub를 pull 하고, VM에 `~/.config/서버비서/openrouter_key`(chmod 600)를 넣는다. 열쇠 값은 사용자에게 직접 받고 쪽지·저장소·채팅에 쓰지 마.
+2. `서버비서/서버비서.설명.md`의 「고치고 다시 올리기」대로 VM에 올리고 `sudo systemctl restart server-assistant`.
+3. 비서 버튼(8089)으로 짧은 질문 하나 보내 답이 오면 이 쪽지함과 「폴더 대답」에 한 줄 답장.
