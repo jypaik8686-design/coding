@@ -1,0 +1,923 @@
+// 집필방 v3 — 화면. 서재 → 화 목록 → 화 화면(본문 + AI 칸). 계산은 core.js, AI는 gemini.js, 저장은 store.js.
+import * as C from "./core.js";
+import * as G from "./gemini.js";
+import * as S from "./store.js";
+import { SKELETON, EDITOR_SKELETON, BUILTIN_STYLES, MINDS, CARD_KINDS } from "./presets.js";
+
+const { esc, fmt } = C;
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const view = $("#view");
+
+let lib = null, prefs = null, B = null, route = { name: "lib" };
+let running = null;          // {ctl, chId, kind}
+let openBody = null;         // 화 화면을 열 때 본문(떠날 때 판 기록용)
+const today = () => new Date().toISOString().slice(0, 10);
+const hm = (t) => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+
+// ── 작은 도구 ─────────────────────────────────────────────
+let toastT = null;
+function toast(msg, ms = 2600) { const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), ms); }
+function save() { if (B) B.updated = Date.now(); S.saveLib(lib); }
+function savePrefs() { S.savePrefs(prefs); }
+function download(name, data, type = "text/plain;charset=utf-8") {
+  const blob = data instanceof Uint8Array ? new Blob([data], { type }) : new Blob([data], { type });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+const findBook = (id) => lib.books.find((b) => b.id === id);
+const findCh = (id) => B && B.chapters.find((c) => c.id === id);
+const styles = () => [...BUILTIN_STYLES, ...lib.styles];
+const styleOf = (id) => styles().find((s) => s.id === id) || null;
+const mindList = () => [...Object.entries(MINDS).map(([id, m]) => ({ id, name: m.name, rules: prefs.mindEdits[id] ?? m.rules })), ...prefs.myMinds];
+const mindOf = (id) => mindList().find((m) => m.id === id) || null;
+const draftOf = (ch) => (B.drafts[ch.id] ||= { order: "", outline: "", takes: [], on: [], off: [] });
+const bookChars = (b) => b.chapters.reduce((n, c) => n + c.body.length, 0);
+const cfg = (over = {}) => ({ key: prefs.key, temp: +prefs.temp, maxTok: +prefs.maxTok, think: prefs.think, thought: !!prefs.thought, sf: prefs.sf, ...over });
+const needKey = () => { if (prefs.key) return false; toast("앱 설정에서 Gemini 키를 먼저 넣어 주세요"); return true; };
+
+// ── 시트(아래에서 올라오는 상자) ───────────────────────────
+const sheet = $("#sheet");
+function openSheet(html, bind) {
+  // 시트마다 새 칸을 만든다(앞 시트의 단추 처리기가 남지 않게)
+  const fresh = document.createElement("div"); fresh.className = "in"; fresh.id = "sheet-in";
+  $("#sheet-in").replaceWith(fresh);
+  fresh.innerHTML = html;
+  if (!sheet.open) sheet.showModal();
+  bind && bind($("#sheet-in"));
+  const f = $("#sheet-in [autofocus]"); f && f.focus();
+}
+function closeSheet() { if (sheet.open) sheet.close(); }
+sheet.addEventListener("click", (e) => { if (e.target === sheet) closeSheet(); });
+function confirmSheet(title, text, okLabel, danger = false) {
+  return new Promise((res) => {
+    openSheet(`<h2 id="sheet-h">${esc(title)}</h2>${text ? `<p class="hint">${esc(text)}</p>` : ""}<div class="foot"><button class="btn" data-x="no">그만두기</button><button class="btn ${danger ? "danger" : "primary"}" data-x="ok">${esc(okLabel)}</button></div>`, (r) => {
+      r.addEventListener("click", (e) => { const x = e.target.closest("[data-x]"); if (!x) return; closeSheet(); res(x.dataset.x === "ok"); });
+    });
+    sheet.addEventListener("close", () => res(false), { once: true });
+  });
+}
+function promptSheet(title, value = "", okLabel = "확인", multiline = false) {
+  return new Promise((res) => {
+    const field = multiline ? `<textarea id="ps" rows="8" autofocus>${esc(value)}</textarea>` : `<input type="text" id="ps" value="${esc(value)}" autofocus>`;
+    openSheet(`<h2 id="sheet-h">${esc(title)}</h2><div style="margin-top:12px">${field}</div><div class="foot"><button class="btn" data-x="no">그만두기</button><button class="btn primary" data-x="ok">${esc(okLabel)}</button></div>`, (r) => {
+      r.addEventListener("click", (e) => { const x = e.target.closest("[data-x]"); if (!x) return; const v = $("#ps", r).value; closeSheet(); res(x.dataset.x === "ok" ? v : null); });
+    });
+    sheet.addEventListener("close", () => res(null), { once: true });
+  });
+}
+function menuSheet(title, items) {
+  openSheet(`<h2 id="sheet-h">${esc(title)}</h2><div class="menu" style="margin-top:8px">${items.map((it, i) => `<button class="btn ${it.danger ? "danger" : ""}" data-i="${i}">${esc(it.label)}</button>`).join("")}</div>`, (r) => {
+    r.addEventListener("click", (e) => { const x = e.target.closest("[data-i]"); if (!x) return; closeSheet(); items[+x.dataset.i].run(); });
+  });
+}
+
+// ── 저장 상태 ─────────────────────────────────────────────
+S.onSaveState((st, why) => {
+  const el = $("#save");
+  el.classList.toggle("bad", st === "failed");
+  el.textContent = st === "saving" ? "저장 중" : st === "saved" ? "저장됨" : "저장 못 함";
+  if (st === "failed") toast("저장하지 못했어요. 앱 설정 → 서재 내보내기로 백업해 주세요 (" + why + ")", 6000);
+});
+addEventListener("pagehide", () => { leaveChapter(); S.flush(); });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") S.flush(); });
+
+// ── 길(주소) ──────────────────────────────────────────────
+function parse() {
+  const p = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
+  if (p[0] === "set") return { name: "set" };
+  if (p[0] === "b" && p[1]) {
+    if (p[2] === "c" && p[3]) return { name: "ch", book: p[1], ch: p[3] };
+    if (p[2] === "r" && p[3]) return { name: "read", book: p[1], ch: p[3] };
+    if (p[2] === "cards") return { name: "cards", book: p[1] };
+    if (p[2] === "book") return { name: "book", book: p[1] };
+    if (p[2] === "check") return { name: "check", book: p[1] };
+    return { name: "chs", book: p[1] };
+  }
+  return { name: "lib" };
+}
+const go = (h) => { location.hash = h; };
+function leaveChapter() {
+  if (route.name !== "ch" || !B || openBody === null) return;
+  const ch = findCh(route.ch);
+  if (ch && ch.body !== openBody && openBody.trim()) {
+    if (!ch.vers[0] || ch.vers[0].body !== openBody) { ch.vers.unshift({ at: Date.now(), label: "손으로 고치기 전", body: openBody }); ch.vers.length = Math.min(ch.vers.length, C.VER_MAX); }
+    C.pruneVersions(B); save();
+  }
+  openBody = null;
+}
+function render() {
+  leaveChapter();
+  closeSheet();
+  route = parse();
+  if (route.book) {
+    B = findBook(route.book);
+    if (!B) { toast("그 책을 찾지 못했어요"); return go("#/"); }
+    if (lib.cur !== B.id) { lib.cur = B.id; save(); }
+  } else B = null;
+  document.body.classList.toggle("night", route.name === "read" && !!prefs.night);
+  document.documentElement.style.setProperty("--fs", (route.name === "read" ? prefs.font : Math.max(15, prefs.font - 1)) + "px");
+  const tabs = ["chs", "cards", "book", "check"].includes(route.name);
+  $("#tabs").hidden = !tabs; document.body.classList.toggle("no-tabs", !tabs);
+  if (tabs) $("#tabs").innerHTML = [["chs", "화", ""], ["cards", "설정 카드", "/cards"], ["book", "책 설정", "/book"]]
+    .map(([n, l, s]) => `<a href="#/b/${B.id}${s}" ${route.name === n || (n === "chs" && route.name === "check") ? 'aria-current="page"' : ""}>${l}</a>`).join("");
+  $("#more").hidden = true; $("#more").onclick = null;
+  ({ lib: vLib, set: vSet, chs: vChapters, ch: vChapter, read: vRead, cards: vCards, book: vBook, check: vCheck })[route.name]();
+  view.focus({ preventScroll: true });
+  if (route.name !== "ch") scrollTo(0, 0);
+}
+function bar(title, back) {
+  $("#title").textContent = title;
+  const b = $("#back"); b.hidden = !back; if (back) b.href = back;
+}
+function more(items) { const m = $("#more"); m.hidden = false; m.onclick = () => menuSheet("더 보기", items()); }
+addEventListener("hashchange", render);
+
+// ── 서재 ──────────────────────────────────────────────────
+function vLib() {
+  bar("집필방", null);
+  const books = [...lib.books].sort((a, b) => b.updated - a.updated);
+  view.innerHTML = `
+    <div class="head"><h2 class="grow">서재</h2><button class="btn primary" id="nb">+ 새 책</button></div>
+    ${books.length ? `<ul class="list">${books.map((b) => `<li>
+      <a class="item" href="#/b/${b.id}"><b>${esc(b.title)}</b><small>${b.chapters.length}화 · ${fmt(bookChars(b))}자 · ${hm(b.updated)}</small></a>
+      <button class="icon" data-bk="${b.id}" aria-label="${esc(b.title)} 더 보기">⋯</button></li>`).join("")}</ul>`
+      : `<p class="empty">아직 책이 없어요.<br>새 책을 만들거나, 앱 설정에서 백업을 가져오세요.</p>`}
+    ${prefs.key ? "" : `<p class="hint" style="margin-top:20px">AI로 쓰려면 <a href="#/set">앱 설정</a>에 Gemini 키를 넣어 주세요.</p>`}`;
+  $("#nb").onclick = async () => {
+    const t = await promptSheet("새 책 이름", "", "만들기"); if (t === null) return;
+    const b = C.newBook(t.trim() || "새 책"); b.target = prefs.target || 0; b.chapters.push(C.newChapter("1화", ""));
+    lib.books.push(b); save(); go(`#/b/${b.id}`);
+  };
+  $$("[data-bk]").forEach((x) => x.onclick = () => bookMenu(findBook(x.dataset.bk)));
+}
+function bookMenu(b) {
+  menuSheet(b.title, [
+    { label: "이름 바꾸기", run: async () => { const t = await promptSheet("책 이름", b.title, "바꾸기"); if (t && t.trim()) { b.title = t.trim(); save(); render(); } } },
+    { label: "복사본 만들기", run: () => { const c = C.fixBook(JSON.parse(JSON.stringify(b))); c.id = C.uid(); c.title += " 복사본"; c.chapters.forEach((x) => (x.id = C.uid())); c.recaps = {}; c.drafts = {}; lib.books.push(c); save(); render(); toast("복사본을 만들었어요"); } },
+    { label: "원고 .txt로 받기", run: () => download(C.safeName(b.title) + ".txt", C.bookText(b)) },
+    { label: "이 책 지우기", danger: true, run: async () => {
+      if (!(await confirmSheet(`「${b.title}」를 지울까요?`, `${b.chapters.length}화가 모두 사라지고 되돌릴 수 없어요. 먼저 서재를 내보내 두면 안전해요.`, "지우기", true))) return;
+      lib.books = lib.books.filter((x) => x !== b); if (lib.cur === b.id) lib.cur = null; save(); render();
+    } },
+  ]);
+}
+
+// ── 화 목록 ───────────────────────────────────────────────
+let reorder = false;
+function vChapters() {
+  bar(B.title, "#/");
+  const total = bookChars(B);
+  view.innerHTML = `
+    <div class="head"><span class="sum grow">${B.chapters.length}화 · ${fmt(total)}자</span>
+      <button class="btn small" id="ro" aria-pressed="${reorder}">${reorder ? "다 됐어요" : "순서·지우기"}</button>
+      <button class="btn primary" id="nc">+ 새 화</button></div>
+    <input type="search" id="q" placeholder="원고 전체에서 찾기" aria-label="원고 전체에서 찾기">
+    <div id="hits"></div>
+    <ul class="list" id="chl" style="margin-top:12px">${B.chapters.map((c, i) => `<li>
+      <a class="item" href="#/b/${B.id}/c/${c.id}"><b>${esc(c.title || "제목 없음")}</b><small>${fmt(c.body.length)}자${c.body.trim() ? "" : " · 빈 화"} · ${hm(c.updated)}</small></a>
+      ${reorder ? `<button class="icon" data-up="${i}" aria-label="${esc(c.title)} 위로" ${i ? "" : "disabled"}>▲</button><button class="icon" data-dn="${i}" aria-label="${esc(c.title)} 아래로" ${i < B.chapters.length - 1 ? "" : "disabled"}>▼</button><button class="icon" data-del="${i}" aria-label="${esc(c.title)} 지우기" style="color:var(--danger)">✕</button>`
+        : `<a class="icon" href="#/b/${B.id}/r/${c.id}" aria-label="${esc(c.title)} 읽기">📖</a>`}</li>`).join("")}</ul>
+    ${B.chapters.length ? "" : `<p class="empty">첫 화를 만들어 시작하세요.<br>옛 원고가 있으면 ⋯ → 원고 붙여 넣어 화로 나누기.</p>`}`;
+  $("#nc").onclick = () => { const c = C.newChapter(C.nextTitle(B), ""); B.chapters.push(c); save(); go(`#/b/${B.id}/c/${c.id}`); };
+  $("#ro").onclick = () => { reorder = !reorder; vChapters(); };
+  $$("[data-up]").forEach((x) => x.onclick = () => { const i = +x.dataset.up; [B.chapters[i - 1], B.chapters[i]] = [B.chapters[i], B.chapters[i - 1]]; save(); vChapters(); });
+  $$("[data-dn]").forEach((x) => x.onclick = () => { const i = +x.dataset.dn; [B.chapters[i + 1], B.chapters[i]] = [B.chapters[i], B.chapters[i + 1]]; save(); vChapters(); });
+  $$("[data-del]").forEach((x) => x.onclick = async () => {
+    const c = B.chapters[+x.dataset.del];
+    if (!(await confirmSheet(`「${c.title}」를 지울까요?`, c.body.trim() ? `${fmt(c.body.length)}자가 사라지고 되돌릴 수 없어요.` : "", "지우기", true))) return;
+    B.chapters = B.chapters.filter((y) => y !== c); delete B.drafts[c.id]; delete B.recaps[c.id]; save(); vChapters();
+  });
+  let qt = null;
+  $("#q").oninput = (e) => { clearTimeout(qt); qt = setTimeout(() => showHits(e.target.value), 200); };
+  more(() => [
+    { label: "화 번호 다시 매기기 (1화부터)", run: () => { const n = C.renumber(B); save(); vChapters(); toast(n ? `${n}개 화 제목을 고쳤어요` : "고칠 번호가 없어요"); } },
+    { label: "원고 붙여 넣어 화로 나누기", run: pasteImport },
+    { label: "찾아 바꾸기 (모든 화)", run: replaceAll },
+    { label: "개연성 검사", run: () => go(`#/b/${B.id}/check`) },
+    { label: "앞 이야기 요약 다시 만들기", run: () => makeRecaps(true) },
+    { label: "원고 .txt로 받기", run: () => download(C.safeName(B.title) + ".txt", C.bookText(B)) },
+    { label: "전자책(EPUB)으로 받기", run: () => download(C.safeName(B.title) + ".epub", C.makeEpub(B), "application/epub+zip") },
+  ]);
+}
+function showHits(q) {
+  const box = $("#hits"); if (!box) return;
+  const hits = C.searchBook(B, q);
+  if (!q.trim()) { box.innerHTML = ""; return; }
+  box.innerHTML = hits.length ? `<p class="hint">${hits.length >= 60 ? "60곳 넘게" : hits.length + "곳"} 찾았어요</p><ul class="list hits">${hits.map((h) =>
+    `<li><a class="item" href="#/b/${B.id}/c/${h.ch.id}" data-at="${h.at}" data-len="${h.hit.length}"><small>${esc(h.ch.title)}</small><span>…${esc(h.before)}<mark>${esc(h.hit)}</mark>${esc(h.after)}…</span></a></li>`).join("")}</ul>`
+    : `<p class="hint">「${esc(q)}」는 원고에 없어요.</p>`;
+  $$("[data-at]", box).forEach((a) => a.onclick = () => { pendingSel = [+a.dataset.at, +a.dataset.at + +a.dataset.len]; });
+}
+let pendingSel = null;
+async function pasteImport() {
+  const t = await promptSheet("원고 붙여 넣기 — 줄 첫머리의 \"1화\", \"제2화\" 같은 제목으로 나눠요", "", "화로 나누기", true);
+  if (!t || !t.trim()) return;
+  const eps = C.splitManuscript(t);
+  eps.forEach((e) => B.chapters.push(C.newChapter(e.title, e.body)));
+  save(); vChapters(); toast(`${eps.length}개 화로 나눠 끝에 붙였어요`);
+}
+function replaceAll() {
+  openSheet(`<h2 id="sheet-h">찾아 바꾸기 (모든 화)</h2>
+    <label class="f" for="ra-a">찾을 말</label><input type="text" id="ra-a" autofocus>
+    <label class="f" for="ra-b">바꿀 말</label><input type="text" id="ra-b">
+    <p class="hint" id="ra-n"></p>
+    <div class="foot"><button class="btn" data-x="no">그만두기</button><button class="btn primary" data-x="ok">모두 바꾸기</button></div>`, (r) => {
+    const count = () => { const a = $("#ra-a", r).value; $("#ra-n", r).textContent = a ? `${B.chapters.reduce((n, c) => n + c.body.split(a).length - 1, 0)}곳` : ""; };
+    $("#ra-a", r).oninput = count;
+    r.addEventListener("click", (e) => {
+      const x = e.target.closest("[data-x]"); if (!x) return;
+      if (x.dataset.x === "no") return closeSheet();
+      const a = $("#ra-a", r).value, b = $("#ra-b", r).value; if (!a) return;
+      let n = 0;
+      B.chapters.forEach((c) => { const k = c.body.split(a).length - 1; if (k) { C.snapshot(c, `바꾸기 전 (${a}→${b})`); c.body = c.body.split(a).join(b); c.updated = Date.now(); n += k; } });
+      closeSheet(); save(); vChapters(); toast(n ? `${n}곳을 바꿨어요. 화마다 판 기록에 바꾸기 전이 남아 있어요` : "바꿀 곳이 없어요", 4000);
+    });
+  });
+}
+
+// ── 화 화면 ───────────────────────────────────────────────
+function vChapter() {
+  const ch = findCh(route.ch);
+  if (!ch) { toast("그 화를 찾지 못했어요"); return go(`#/b/${B.id}`); }
+  const i = B.chapters.indexOf(ch), d = draftOf(ch);
+  openBody = ch.body;
+  bar(B.title, `#/b/${B.id}`);
+  const prev = B.chapters[i - 1], next = B.chapters[i + 1];
+  view.innerHTML = `
+    <input class="ch-title" id="ct" type="text" value="${esc(ch.title)}" aria-label="화 제목" placeholder="화 제목">
+    <div class="meta"><span id="cnt" class="mono"></span><span class="grow"></span>
+      ${prev ? `<a class="btn ghost small" href="#/b/${B.id}/c/${prev.id}">‹ ${esc(prev.title)}</a>` : ""}
+      ${next ? `<a class="btn ghost small" href="#/b/${B.id}/c/${next.id}">${esc(next.title)} ›</a>` : ""}</div>
+    <textarea class="body-ed" id="body" aria-label="본문" placeholder="여기에 쓰거나, 아래 AI 칸에서 이 화를 쓰게 하세요.">${esc(ch.body)}</textarea>
+    <button class="btn primary seltool" id="seltool" hidden>고른 부분 다시 쓰기</button>
+    <div id="sugg"></div>
+    <details class="ai" id="ai" ${prefs.aiOpen === false ? "" : "open"}>
+      <summary>AI로 쓰기 <span class="badge ${prefs.key ? "on" : ""}">${esc(G.modelName(prefs.model))}</span></summary>
+      <label class="f" for="order">이번 화에 바라는 것 <span class="hint">(비워도 돼요)</span></label>
+      <textarea id="order" rows="3" placeholder="예: 이강이 청운각 시험에서 떨어진다. 마지막은 사형의 웃음.">${esc(d.order)}</textarea>
+      <div class="opts">
+        <select id="o-style" aria-label="문체"><option value="">문체: 책 설정대로</option>${styles().map((s) => `<option value="${s.id}" ${d.styleId === s.id ? "selected" : ""}>문체: ${esc(s.name)}</option>`).join("")}<option value="-" ${d.styleId === "-" ? "selected" : ""}>문체: 안 씀</option></select>
+        <select id="o-mind" aria-label="생각하는 법"><option value="off">생각하는 법: 안 씀</option>${mindList().map((m) => `<option value="${m.id}" ${prefs.mind === m.id ? "selected" : ""}>생각: ${esc(m.name)}</option>`).join("")}</select>
+        <select id="o-takes" aria-label="한 번에 받을 판 수">${[1, 2, 3].map((n) => `<option value="${n}" ${+prefs.takes === n ? "selected" : ""}>${n}판 받기</option>`).join("")}</select>
+        <select id="o-model" aria-label="모델">${G.modelList().map((m) => `<option value="${m.id}" ${prefs.model === m.id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select>
+      </div>
+      <div class="chips" id="cardchips" aria-label="이번에 보낼 설정 카드"></div>
+      <div id="outbox"></div>
+      <div class="go" id="go"></div>
+      <p class="prog" id="prog" role="status" aria-live="polite"></p>
+      <div id="takes"></div>
+    </details>`;
+  const body = $("#body"), ct = $("#ct");
+  const fit = () => { body.style.height = "auto"; body.style.height = Math.max(body.scrollHeight + 4, innerHeight * 0.46) + "px"; };
+  const cnt = () => { $("#cnt").textContent = `${fmt(ch.body.length)}자 (공백 빼고 ${fmt(C.noSpace(ch.body))})` + (B.target ? ` · 목표 ${fmt(B.target)}` : ""); };
+  fit(); cnt();
+  body.oninput = () => { ch.body = body.value; ch.updated = Date.now(); cnt(); fit(); save(); paintCards(); };
+  ct.oninput = () => { ch.title = ct.value; ch.updated = Date.now(); save(); };
+  $("#order").oninput = (e) => { d.order = e.target.value; save(); paintCards(); };
+  $("#o-style").onchange = (e) => { d.styleId = e.target.value; save(); };
+  $("#o-mind").onchange = (e) => { prefs.mind = e.target.value; savePrefs(); };
+  $("#o-takes").onchange = (e) => { prefs.takes = +e.target.value; savePrefs(); };
+  $("#o-model").onchange = (e) => { prefs.model = e.target.value; savePrefs(); $(".ai .badge").textContent = G.modelName(prefs.model); };
+  $("#ai").ontoggle = () => { prefs.aiOpen = $("#ai").open; savePrefs(); };
+  // 고른 부분 다시 쓰기 단추
+  const selCheck = () => { const on = document.activeElement === body && body.selectionEnd - body.selectionStart >= 2; $("#seltool").hidden = !on; };
+  ["select", "keyup", "pointerup", "touchend"].forEach((ev) => body.addEventListener(ev, () => setTimeout(selCheck, 0)));
+  document.onselectionchange = () => route.name === "ch" && selCheck();
+  body.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== $("#seltool")) $("#seltool").hidden = true; }, 150));
+  $("#seltool").onpointerdown = (e) => e.preventDefault();
+  $("#seltool").onclick = () => rewriteSheet(ch, body.selectionStart, body.selectionEnd);
+  if (pendingSel) { const [a, b] = pendingSel; pendingSel = null; body.focus(); body.setSelectionRange(a, b); const lh = parseFloat(getComputedStyle(body).lineHeight) || 30; scrollTo(0, body.offsetTop + (body.value.slice(0, a).split("\n").length - 3) * lh); }
+  more(() => [
+    { label: `판 기록 (${ch.vers.length})`, run: () => versionsSheet(ch) },
+    { label: "지금 판 남기기", run: () => { C.snapshot(ch, "직접 남김"); save(); toast("지금 본문을 판 기록에 남겼어요"); } },
+    { label: "읽기 화면으로", run: () => go(`#/b/${B.id}/r/${ch.id}`) },
+    { label: "다음 화 만들기", run: () => { const c = C.newChapter(C.nextTitle(B), ""); B.chapters.splice(i + 1, 0, c); save(); go(`#/b/${B.id}/c/${c.id}`); } },
+    { label: "이 화 지우기", danger: true, run: async () => {
+      if (!(await confirmSheet(`「${ch.title}」를 지울까요?`, "되돌릴 수 없어요.", "지우기", true))) return;
+      openBody = null; B.chapters = B.chapters.filter((c) => c !== ch); delete B.drafts[ch.id]; save(); go(`#/b/${B.id}`);
+    } },
+  ]);
+  paintCards(); paintOutline(); paintGo(); paintTakes(); paintSugg();
+}
+function curCh() { return route.name === "ch" ? findCh(route.ch) : null; }
+function scanText(ch) {
+  const d = draftOf(ch), i = B.chapters.indexOf(ch);
+  return [ch.title, d.order, d.outline, ch.body.slice(-3000), B.chapters.slice(0, i).map((c) => c.body).join("\n").slice(-3000)].join("\n");
+}
+function paintCards() {
+  const ch = curCh(), box = $("#cardchips"); if (!ch || !box) return;
+  const d = draftOf(ch);
+  if (!B.cards.length) { box.innerHTML = `<span class="hint">설정 카드가 없어요. <a href="#/b/${B.id}/cards">설정 카드</a>에 인물·장소를 적으면 이름이 나올 때 같이 보내요.</span>`; return; }
+  const picked = C.pickCards(B.cards, scanText(ch), { on: d.on, off: d.off });
+  const pids = new Set(picked.map((p) => p.card.id));
+  const offs = B.cards.filter((c) => d.off.includes(c.id));
+  box.innerHTML = `<span class="hint" style="width:100%">이번에 보낼 설정 카드 ${picked.length}장 — 눌러서 빼거나 넣어요</span>` +
+    picked.map((p) => `<button class="chip" aria-pressed="true" data-card="${p.card.id}">${esc(p.card.name)} <small>${p.why}</small></button>`).join("") +
+    offs.map((c) => `<button class="chip off" aria-pressed="false" data-card="${c.id}">${esc(c.name)}</button>`).join("") +
+    `<button class="chip" data-addcard>+ 카드 넣기</button>`;
+  $$("[data-card]", box).forEach((b) => b.onclick = () => {
+    const id = b.dataset.card;
+    if (pids.has(id)) { d.off = [...new Set([...d.off, id])]; d.on = d.on.filter((x) => x !== id); }
+    else { d.off = d.off.filter((x) => x !== id); }
+    save(); paintCards();
+  });
+  $("[data-addcard]", box).onclick = () => {
+    const rest = B.cards.filter((c) => !pids.has(c.id));
+    if (!rest.length) return toast("넣을 카드가 더 없어요");
+    menuSheet("이번 화에 넣을 카드", rest.map((c) => ({ label: `[${c.kind}] ${c.name}`, run: () => { d.on = [...new Set([...d.on, c.id])]; d.off = d.off.filter((x) => x !== c.id); save(); paintCards(); } })));
+  };
+}
+function paintOutline() {
+  const ch = curCh(), box = $("#outbox"); if (!ch || !box) return;
+  const d = draftOf(ch);
+  if (!d.outline && !(running && running.kind === "outline" && running.chId === ch.id)) { box.innerHTML = ""; return; }
+  box.innerHTML = `<label class="f" for="outline">이번 화 개요 <span class="hint">(고쳐도 돼요. "이 화 쓰기"가 이 순서대로 써요)</span></label>
+    <textarea id="outline" rows="7">${esc(d.outline)}</textarea>
+    <div class="row-btns end" style="margin-top:6px"><button class="btn ghost small" id="ol-x">개요 버리기</button></div>`;
+  $("#outline").oninput = (e) => { d.outline = e.target.value; save(); };
+  $("#ol-x").onclick = () => { d.outline = ""; save(); paintOutline(); };
+}
+function paintGo() {
+  const ch = curCh(), box = $("#go"); if (!ch || !box) return;
+  if (running && running.chId !== ch.id) {
+    const other = findCh(running.chId);
+    box.style.gridTemplateColumns = "1fr";
+    box.innerHTML = `<a class="btn" href="#/b/${B.id}/c/${running.chId}">${esc(other ? other.title : "다른 화")}에서 쓰는 중이에요 — 가 보기</a>`;
+    return;
+  }
+  if (running) {
+    box.style.gridTemplateColumns = "1fr";
+    box.innerHTML = `<button class="btn danger" id="stop">멈추기</button>`;
+    $("#stop").onclick = () => { running && running.ctl.abort(); };
+    return;
+  }
+  box.style.gridTemplateColumns = "";
+  const hasBody = !!ch.body.trim();
+  box.innerHTML = `<button class="btn primary" data-run="write">${hasBody ? "이 화 새로 쓰기" : "이 화 쓰기"}</button>
+    <button class="btn" data-run="continue" ${hasBody ? "" : "disabled"}>이어 쓰기</button>
+    <button class="btn" data-run="outline">개요 먼저</button>`;
+  $$("[data-run]", box).forEach((b) => b.onclick = () => runWrite(b.dataset.run));
+}
+function paintSugg() {
+  const ch = curCh(), box = $("#sugg"); if (!ch || !box) return;
+  const d = draftOf(ch);
+  if (!d.sugg || !d.sugg.length) { box.innerHTML = ""; return; }
+  box.innerHTML = `<div class="banner"><span class="grow">설정 카드에 더할 것 ${d.sugg.length}개를 찾았어요</span><button class="btn small" id="sg-o">보기</button><button class="btn ghost small" id="sg-x">닫기</button></div>`;
+  $("#sg-o").onclick = () => suggSheet(ch);
+  $("#sg-x").onclick = () => { d.sugg = null; save(); paintSugg(); };
+}
+
+// ── 판(AI가 쓴 글) 받기 ────────────────────────────────────
+function paintTakes() {
+  const ch = curCh(), box = $("#takes"); if (!ch || !box) return;
+  const d = draftOf(ch);
+  box.innerHTML = d.takes.map((t, k) => `
+    <article class="take" data-take="${t.id}" aria-label="${k + 1}번째 판">
+      <header><b>${t.mode === "continue" ? "이어 쓴 글" : "새로 쓴 글"} ${d.takes.length > 1 ? k + 1 : ""}</b><span>${esc(G.modelName(t.model))}</span><span class="grow"></span><span class="mono">${fmt(t.text.length)}자</span></header>
+      <div class="txt"></div>
+      ${t.note ? `<div class="note ${t.bad ? "bad" : ""}">${esc(t.note)}</div>` : ""}
+      ${t.thought ? `<details><summary>생각 요약 보기</summary><pre></pre></details>` : ""}
+      ${t.state === "run" ? "" : `<footer>
+        ${t.text ? (t.mode === "continue" || ch.body.trim() ? `<button class="btn small primary" data-a="append">끝에 붙이기</button>` : `<button class="btn small primary" data-a="replace">본문에 넣기</button>`) : ""}
+        ${t.text && t.mode !== "continue" && ch.body.trim() ? `<button class="btn small" data-a="replace">본문을 이걸로 바꾸기</button>` : ""}
+        ${t.text ? `<button class="btn small" data-a="more">이어서 더 받기</button>` : ""}
+        <button class="btn small ghost" data-a="drop">버리기</button></footer>`}
+    </article>`).join("");
+  d.takes.forEach((t) => { const el = $(`[data-take="${t.id}"]`, box); $(".txt", el).textContent = t.text; const pre = $("pre", el); if (pre) pre.textContent = t.thought; });
+  $$("[data-a]", box).forEach((b) => b.onclick = () => takeAct(ch, d.takes.find((t) => t.id === b.closest("[data-take]").dataset.take), b.dataset.a));
+}
+function paintTake(t) {
+  const el = $(`[data-take="${t.id}"]`); if (!el) return;
+  const txt = $(".txt", el); txt.textContent = t.text;
+  if (t.state === "run") txt.scrollTop = txt.scrollHeight;
+  $("header .mono", el).textContent = fmt(t.text.length) + "자";
+}
+const joinText = (a, b) => (a.trim() ? a.replace(/\s+$/, "") + "\n\n" + b.replace(/^\s+/, "") : b.trim());
+function takeAct(ch, t, a) {
+  if (!t) return;
+  const d = draftOf(ch);
+  if (a === "drop") { d.takes = d.takes.filter((x) => x !== t); save(); return paintTakes(); }
+  if (a === "more") return runMore(ch, t);
+  C.snapshot(ch, a === "replace" ? "AI 글로 바꾸기 전" : "AI 글 붙이기 전");
+  ch.body = a === "replace" ? t.text.trim() : joinText(ch.body, t.text);
+  ch.updated = Date.now(); openBody = ch.body;
+  const added = t.text;
+  d.takes = []; C.pruneVersions(B); save();
+  $("#body").value = ch.body; $("#body").dispatchEvent(new Event("input"));
+  paintTakes(); paintGo();
+  toast(a === "replace" ? "본문을 바꿨어요. ⋯ → 판 기록에서 되돌릴 수 있어요" : "본문 끝에 붙였어요");
+  if (prefs.suggest && prefs.key && added.length > 300) suggestCards(ch, added);
+}
+async function suggestCards(ch, text) {
+  const d = draftOf(ch);
+  try {
+    const r = await G.callJSON(prefs.helper, C.buildCardSuggest(B, text), cfg({ think: "auto" }), C.CARD_SCHEMA);
+    addLedger("카드 제안", prefs.helper, r.u, 0);
+    const items = (Array.isArray(r.value) ? r.value : []).filter((x) => x && x.name && x.text);
+    if (items.length) { d.sugg = items; save(); paintSugg(); }
+  } catch (e) { /* 제안은 덤이라 조용히 넘긴다 */ console.warn("카드 제안 실패", e); }
+}
+function suggSheet(ch) {
+  const d = draftOf(ch), items = d.sugg || [];
+  openSheet(`<h2 id="sheet-h">설정 카드에 더할 것</h2><p class="hint">넣을 것만 고르세요. 같은 이름 카드가 있으면 그 카드 끝에 덧붙여요.</p>
+    <div style="margin-top:8px">${items.map((it, k) => { const hit = B.cards.find((c) => C.cardNames(c).includes(it.name)); return `<label class="pick"><input type="checkbox" data-k="${k}" checked><span><b>[${esc(it.kind || "설정")}] ${esc(it.name)}</b> ${hit ? '<span class="badge">덧붙임</span>' : '<span class="badge on">새 카드</span>'}<small>${esc(it.text)}</small></span></label>`; }).join("")}</div>
+    <div class="foot"><button class="btn" data-x="no">나중에</button><button class="btn primary" data-x="ok">고른 것 넣기</button></div>`, (r) => {
+    r.addEventListener("click", (e) => {
+      const x = e.target.closest("[data-x]"); if (!x) return;
+      if (x.dataset.x === "ok") {
+        const pick = $$("input[data-k]", r).filter((c) => c.checked).map((c) => items[+c.dataset.k]);
+        const res = C.mergeSuggestions(B, pick, ch.title);
+        d.sugg = null; save(); toast(`새 카드 ${res.added}장, 덧붙임 ${res.appended}곳`);
+      }
+      closeSheet(); paintSugg(); paintCards();
+    });
+  });
+}
+
+// ── 쓰기 실행 ─────────────────────────────────────────────
+function writeArgs(ch, d, mode, bk = B) {
+  const sid = d.styleId === "-" ? "" : d.styleId || bk.styleId;
+  return { book: bk, chapter: ch, mode, order: d.order, outline: mode === "write" ? d.outline : "", style: styleOf(sid), mind: prefs.mind === "off" ? null : mindOf(prefs.mind), manual: { on: d.on, off: d.off } };
+}
+const sendOpt = (tail) => (tail ? { send: "tail", tail: Math.min(+prefs.tail || 60000, 30000) } : { send: prefs.send, keep: +prefs.keep || 3, tail: +prefs.tail || 60000 });
+function setProg(msg) { const p = $("#prog"); if (p) p.textContent = msg; }
+
+async function runWrite(mode) {
+  const ch = curCh(); if (!ch || running || needKey()) return;
+  const d = draftOf(ch);
+  running = { ctl: new AbortController(), chId: ch.id, kind: mode, book: B };
+  paintGo();
+  try {
+    if (prefs.send === "recap") await makeRecaps(false, ch);
+    if (running.ctl.signal.aborted) return;
+    if (mode === "outline") {
+      d.outline = ""; paintOutline();
+      const p = C.buildWrite({ ...writeArgs(ch, d, "outline"), send: sendOpt(false) });
+      setProg(`개요 쓰는 중 · ${p.note} · 카드 ${p.cards.length}장`);
+      const t0 = Date.now();
+      const out = await G.call(prefs.model, p, cfg(), (tx) => { d.outline = tx; const o = $("#outline"); if (o && route.ch === ch.id) o.value = tx; }, running.ctl.signal);
+      addLedger("개요", prefs.model, out.u, (Date.now() - t0) / 1000);
+      d.outline = out.text.trim(); save(); if (route.ch === ch.id) paintOutline();
+      setProg(out.text ? "개요를 받았어요. 고친 뒤 \"이 화 쓰기\"를 누르면 이대로 써요." : C.whyStopped(out));
+      return;
+    }
+    const n = Math.max(1, Math.min(3, +prefs.takes || 1));
+    const ts = Array.from({ length: n }, () => ({ id: C.uid(), mode, model: prefs.model, text: "", thought: "", note: "", state: "run", at: Date.now() }));
+    d.takes = [...ts, ...d.takes.filter((t) => t.state !== "run")].slice(0, 6);
+    paintTakes();
+    const p0 = C.buildWrite({ ...writeArgs(ch, d, mode), send: sendOpt(false) });
+    setProg(`${n > 1 ? n + "판 " : ""}쓰는 중 · ${p0.note} · 카드 ${p0.cards.length}장`);
+    await Promise.all(ts.map((t) => runOne(ch, d, t, mode, {}, running.ctl)));
+    setProg(ts.some((t) => t.text) ? "다 받았어요. 마음에 드는 판을 고르세요." : "받은 글이 없어요.");
+  } catch (e) {
+    setProg("멈췄어요: " + friendlyErr(e));
+  } finally {
+    running = null; save();
+    if (route.name === "ch" && route.ch === ch.id) { paintGo(); paintTakes(); }
+  }
+}
+function friendlyErr(e) {
+  const m = String((e && e.message) || e);
+  if (/HTTP 400.*API key|API_KEY_INVALID|HTTP 403/i.test(m)) return "키가 맞지 않아요. 앱 설정에서 키를 확인해 주세요. (" + m.slice(0, 120) + ")";
+  if (/HTTP 429/.test(m)) return "요청 한도에 걸렸어요. 잠시 뒤 다시 해 주세요. (" + m.slice(0, 120) + ")";
+  if (/HTTP 404/.test(m)) return "이 키로는 그 모델을 못 써요. 앱 설정에서 모델 목록을 새로 불러와 보세요. (" + m.slice(0, 120) + ")";
+  if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return "인터넷이 끊겼거나 서버에 닿지 못했어요.";
+  return m.slice(0, 240);
+}
+async function runOne(ch, d, t, mode, opt, ctl) {
+  const model = opt.model || prefs.model, sf = opt.sf || prefs.sf;
+  t.model = model; t.state = "run"; t.text = ""; t.thought = ""; t.bad = false;
+  const bk = (running && running.book) || B;
+  const args = writeArgs(ch, d, mode, bk);
+  if (opt.base) { args.chapter = { ...ch, body: opt.base }; args.index = bk.chapters.indexOf(ch); args.mode = "continue"; }
+  const p = C.buildWrite({ ...args, send: sendOpt(opt.tail) });
+  const t0 = Date.now();
+  let out;
+  try {
+    out = await G.call(model, p, cfg({ sf }), (tx, th) => { t.text = tx; t.thought = th; paintTake(t); }, ctl.signal);
+  } catch (e) {
+    const kind = C.errorKind(String(e.message || e));
+    const next = prefs.auto && kind ? C.autoNext({ ...opt, model }, model, kind, { sf, rescue: rescue() }) : null;
+    if (next && !ctl.signal.aborted) { t.note = next.note; if (next.sf) { prefs.sf = next.sf; savePrefs(); } paintTakes(); return runOne(ch, d, t, mode, { ...next.opt, sf: next.sf || sf, base: opt.base }, ctl); }
+    t.state = "done"; t.bad = true; t.note = friendlyErr(e); paintTakes(); return;
+  }
+  addLedger(mode === "continue" ? "이어 쓰기" : "쓰기", model, out.u, (Date.now() - t0) / 1000, bk);
+  const trouble = C.troubleOf(out);
+  if (trouble && prefs.auto && !ctl.signal.aborted) {
+    const next = C.autoNext({ ...opt, model }, model, trouble, { sf, rescue: rescue() });
+    if (next) { t.note = C.whyStopped(out) + " → " + next.note; if (next.sf) { prefs.sf = next.sf; savePrefs(); } paintTakes(); return runOne(ch, d, t, mode, { ...next.opt, sf: next.sf || sf, base: opt.base }, ctl); }
+  }
+  t.text = out.text.trim(); t.thought = out.thought; t.fin = out.fin; t.state = "done";
+  const why = C.whyStopped(out);
+  t.note = (opt.tries ? `${opt.tries}번 다시 쓴 끝에 ` + (why ? "" : "받았어요. ") : "") + why;
+  t.bad = !!trouble;
+  if (!trouble && bk.target && mode === "write" && C.noSpace(t.text) < bk.target * 0.6) t.note = (t.note ? t.note + " " : "") + `목표 ${fmt(bk.target)}자보다 짧아요. "이어서 더 받기"로 채울 수 있어요.`;
+  paintTakes();
+}
+const rescue = () => G.RESCUE.filter((m) => G.modelList().some((x) => x.id === m));
+async function runMore(ch, t) {
+  if (running || needKey()) return;
+  const d = draftOf(ch);
+  running = { ctl: new AbortController(), chId: ch.id, kind: "more", book: B };
+  paintGo();
+  const keep = t.text;
+  const base = t.mode === "continue" ? joinText(ch.body, keep) : keep;
+  const tmp = { id: C.uid(), mode: "continue", model: prefs.model, text: "", note: "", state: "run" };
+  d.takes.splice(d.takes.indexOf(t) + 1, 0, tmp); paintTakes();
+  setProg("앞 판 뒤를 이어 쓰는 중");
+  try { await runOne(ch, d, tmp, "continue", { base }, running.ctl); }
+  finally {
+    running = null;
+    if (tmp.text) { t.text = joinText(keep, tmp.text); t.note = tmp.note; }
+    else if (tmp.note) t.note = tmp.note;
+    d.takes = d.takes.filter((x) => x !== tmp); save();
+    if (route.ch === ch.id) { paintGo(); paintTakes(); setProg(tmp.text ? "이어 받은 글을 그 판 끝에 붙였어요." : ""); }
+  }
+}
+
+// ── 앞 이야기 요약(보내는 법이 "요약"일 때) ─────────────────
+async function makeRecaps(all, ch) {
+  if (needKey()) return;
+  const upto = ch ? B.chapters.slice(0, B.chapters.indexOf(ch)) : B.chapters;
+  if (all) { upto.forEach((c) => delete B.recaps[c.id]); }
+  const keep = all ? 0 : +prefs.keep || 3;
+  const list = C.staleRecaps(upto, B.recaps, keep);
+  if (!list.length) { if (all) toast("요약할 화가 없어요"); return; }
+  const batches = C.recapBatches(list);
+  let k = 0;
+  for (const batch of batches) {
+    k++;
+    const msg = `앞 이야기 요약 만드는 중 (${k}/${batches.length})`; setProg(msg); if (all) toast(msg);
+    const r = await G.callJSON(prefs.helper, C.buildRecapPrompt(batch), cfg({ think: "auto" }), { type: "ARRAY", items: { type: "STRING" } }, running && running.ctl.signal);
+    addLedger("요약", prefs.helper, r.u, 0);
+    if (!Array.isArray(r.value) || r.value.length !== batch.length) throw new Error("요약 칸 수가 화 수와 달라요. 다시 해 주세요.");
+    batch.forEach((c, i) => (B.recaps[c.id] = { h: C.hash32(c.body.trim()), text: String(r.value[i]) }));
+    save();
+  }
+  if (all) toast(`${list.length}개 화를 요약했어요`);
+}
+
+// ── 고른 부분 다시 쓰기 ────────────────────────────────────
+function rewriteSheet(ch, start, end) {
+  if (needKey()) return;
+  const sel = ch.body.slice(start, end);
+  let ctl = null, result = "";
+  openSheet(`<h2 id="sheet-h">고른 부분 다시 쓰기</h2><p class="hint">${fmt(sel.length)}자를 골랐어요.</p>
+    <div class="diff" id="rw-show">${esc(sel.length > 400 ? sel.slice(0, 200) + " … " + sel.slice(-150) : sel)}</div>
+    <label class="f" for="rw-how">어떻게 바꿀까요 <span class="hint">(비우면 뜻은 두고 문장만 다듬어요)</span></label>
+    <input type="text" id="rw-how" placeholder="예: 더 긴박하게, 대사를 줄여서" autofocus>
+    <p class="prog" id="rw-p" role="status" aria-live="polite"></p>
+    <div class="foot" id="rw-f"><button class="btn" data-x="no">그만두기</button><button class="btn primary" data-x="go">다시 쓰기</button></div>`, (r) => {
+    r.addEventListener("click", async (e) => {
+      const x = e.target.closest("[data-x]"); if (!x) return;
+      const act = x.dataset.x;
+      if (act === "no") { ctl && ctl.abort(); return closeSheet(); }
+      if (act === "stop") { ctl && ctl.abort(); return; }
+      if (act === "ok") {
+        if (ch.body.slice(start, end) !== sel) { toast("그사이 본문이 바뀌어서 넣지 못했어요"); return closeSheet(); }
+        C.snapshot(ch, "부분 다시 쓰기 전");
+        ch.body = ch.body.slice(0, start) + C.keepEdges(sel, result) + ch.body.slice(end); ch.updated = Date.now(); openBody = ch.body; save(); closeSheet();
+        const b = $("#body"); if (b) { b.value = ch.body; b.dispatchEvent(new Event("input")); }
+        return toast("바꿨어요. ⋯ → 판 기록에서 되돌릴 수 있어요");
+      }
+      if (act === "go") {
+        const q = C.buildRewrite({ book: B, chapter: ch, start, end, how: $("#rw-how", r).value, style: styleOf(B.styleId) });
+        ctl = new AbortController();
+        $("#rw-f", r).innerHTML = `<button class="btn danger" data-x="stop">멈추기</button>`;
+        $("#rw-p", r).textContent = "다시 쓰는 중…";
+        const show = $("#rw-show", r); show.textContent = "";
+        try {
+          const t0 = Date.now();
+          const out = await G.call(prefs.model, q.prompt, cfg(), (tx) => { show.textContent = tx; }, ctl.signal);
+          addLedger("부분 다시 쓰기", prefs.model, out.u, (Date.now() - t0) / 1000);
+          result = out.text.trim();
+          const trouble = C.troubleOf(out);
+          $("#rw-p", r).textContent = result && !trouble ? "바뀐 곳: 초록은 새로 들어간 말, 빨강은 빠진 말이에요." : C.whyStopped(out);
+          show.innerHTML = result ? C.diffWords(sel.trim(), result) : esc(sel);
+          $("#rw-f", r).innerHTML = `<button class="btn" data-x="no">버리기</button><button class="btn" data-x="go">한 번 더</button>${result ? `<button class="btn primary" data-x="ok">이걸로 바꾸기</button>` : ""}`;
+        } catch (err) {
+          $("#rw-p", r).textContent = friendlyErr(err);
+          $("#rw-f", r).innerHTML = `<button class="btn" data-x="no">닫기</button><button class="btn primary" data-x="go">다시 해 보기</button>`;
+        }
+      }
+    });
+  });
+}
+
+// ── 판 기록 ───────────────────────────────────────────────
+function versionsSheet(ch) {
+  if (!ch.vers.length) return toast("아직 판 기록이 없어요. AI 글을 받거나 손으로 고치고 나가면 남아요.");
+  openSheet(`<h2 id="sheet-h">판 기록 — ${esc(ch.title)}</h2><p class="hint">되돌리면 지금 본문도 판 기록에 남아요. 화마다 ${C.VER_MAX}개까지.</p>
+    <ul class="list" style="margin-top:8px">${ch.vers.map((v, k) => `<li><button class="item" data-v="${k}"><b>${esc(v.label)}</b><small>${hm(v.at)} · ${fmt(v.body.length)}자</small></button></li>`).join("")}</ul>
+    <div class="foot"><button class="btn" data-x="no">닫기</button></div>`, (r) => {
+    r.addEventListener("click", (e) => {
+      if (e.target.closest("[data-x]")) return closeSheet();
+      const b = e.target.closest("[data-v]"); if (!b) return;
+      const v = ch.vers[+b.dataset.v];
+      $("#sheet-in").innerHTML = `<h2 id="sheet-h">${esc(v.label)} · ${hm(v.at)}</h2><p class="hint">지금 본문과 비교: 초록은 이 판에만 있는 말, 빨강은 지금만 있는 말.</p>
+        <div class="diff">${C.diffWords(ch.body, v.body)}</div>
+        <div class="foot"><button class="btn" data-y="back">뒤로</button><button class="btn primary" data-y="ok">이 판으로 되돌리기</button></div>`;
+      $("#sheet-in").onclick = (ev) => {
+        const y = ev.target.closest("[data-y]"); if (!y) return;
+        $("#sheet-in").onclick = null;
+        if (y.dataset.y === "back") return versionsSheet(ch);
+        const body = v.body; C.snapshot(ch, "되돌리기 전"); ch.body = body; ch.updated = Date.now(); openBody = ch.body; save(); closeSheet();
+        const ed = $("#body"); if (ed) { ed.value = ch.body; ed.dispatchEvent(new Event("input")); }
+        toast("그 판으로 되돌렸어요");
+      };
+    });
+  });
+}
+
+// ── 읽기 ──────────────────────────────────────────────────
+function vRead() {
+  const ch = findCh(route.ch); if (!ch) return go(`#/b/${B.id}`);
+  const i = B.chapters.indexOf(ch), prev = B.chapters[i - 1], next = B.chapters[i + 1];
+  bar(ch.title || B.title, `#/b/${B.id}`);
+  view.innerHTML = `<article class="reader"><h2>${esc(ch.title)}</h2><div id="rt"></div></article>
+    <div class="pager">${prev ? `<a class="btn" href="#/b/${B.id}/r/${prev.id}">‹ ${esc(prev.title)}</a>` : "<span></span>"}${next ? `<a class="btn" href="#/b/${B.id}/r/${next.id}">${esc(next.title)} ›</a>` : `<a class="btn" href="#/b/${B.id}">목록으로</a>`}</div>`;
+  $("#rt").textContent = ch.body.trim() || "(빈 화)";
+  const pos = B.readPos && B.readPos.ch === ch.id ? B.readPos.y : 0;
+  requestAnimationFrame(() => scrollTo(0, pos));
+  let st = null;
+  onscroll = () => { if (route.name !== "read") { onscroll = null; return; } clearTimeout(st); st = setTimeout(() => { B.readPos = { ch: ch.id, y: scrollY }; save(); }, 500); };
+  more(() => [
+    { label: "글자 크게", run: () => { prefs.font = Math.min(28, prefs.font + 1); savePrefs(); render(); } },
+    { label: "글자 작게", run: () => { prefs.font = Math.max(13, prefs.font - 1); savePrefs(); render(); } },
+    { label: prefs.night ? "밤 화면 끄기" : "밤 화면 켜기", run: () => { prefs.night = !prefs.night; savePrefs(); render(); } },
+    { label: "이 화 고치기", run: () => go(`#/b/${B.id}/c/${ch.id}`) },
+  ]);
+}
+
+// ── 설정 카드 ─────────────────────────────────────────────
+const MODE_NAME = { auto: "이름 나오면", always: "늘 보냄", never: "안 보냄" };
+function vCards() {
+  bar(B.title, "#/");
+  const byKind = CARD_KINDS.map((k) => [k, B.cards.filter((c) => c.kind === k)]).concat([["기타", B.cards.filter((c) => !CARD_KINDS.includes(c.kind))]]).filter(([, l]) => l.length);
+  view.innerHTML = `<div class="head"><span class="sum grow">카드 ${B.cards.length}장 · AI에는 "늘 보냄"과 이번 화에 이름이 나온 카드만 가요</span><button class="btn primary" id="nc">+ 새 카드</button></div>
+    ${byKind.map(([k, l]) => `<h3>${esc(k)} ${l.length}</h3><ul class="list">${l.map((c) => `<li><button class="item" data-c="${c.id}"><b>${esc(c.name || "이름 없음")}${c.alias ? ` <span class="hint">· ${esc(c.alias)}</span>` : ""}</b><small>${esc(c.text.replace(/\s+/g, " ").slice(0, 70)) || "내용 없음"}</small></button><span class="badge ${c.mode === "auto" ? "" : "on"}">${MODE_NAME[c.mode]}</span></li>`).join("")}</ul>`).join("")}
+    ${B.cards.length ? "" : `<p class="empty">인물·장소·물건·떡밥을 카드로 적어 두면,<br>그 이름이 나오는 화를 쓸 때만 AI에 같이 보내요.<br>화를 받아 넣으면 새로 나온 것도 카드로 제안해요.</p>`}`;
+  $("#nc").onclick = () => cardSheet(null);
+  $$("[data-c]").forEach((b) => b.onclick = () => cardSheet(B.cards.find((c) => c.id === b.dataset.c)));
+}
+function cardSheet(card) {
+  const isNew = !card;
+  const c = card || { id: C.uid(), kind: "인물", name: "", alias: "", text: "", mode: "auto" };
+  openSheet(`<h2 id="sheet-h">${isNew ? "새 카드" : "카드 고치기"}</h2>
+    <div class="two"><div><label class="f" for="k-kind">종류</label><select id="k-kind">${[...CARD_KINDS, ...(CARD_KINDS.includes(c.kind) ? [] : [c.kind])].map((k) => `<option ${k === c.kind ? "selected" : ""}>${esc(k)}</option>`).join("")}</select></div>
+      <div><label class="f" for="k-mode">AI에 보내기</label><select id="k-mode">${Object.entries(MODE_NAME).map(([v, n]) => `<option value="${v}" ${v === c.mode ? "selected" : ""}>${n}</option>`).join("")}</select></div></div>
+    <label class="f" for="k-name">이름</label><input type="text" id="k-name" value="${esc(c.name)}" ${isNew ? "autofocus" : ""}>
+    <label class="f" for="k-alias">다른 이름·호칭 <span class="hint">(쉼표로. 이것도 나오면 보내요)</span></label><input type="text" id="k-alias" value="${esc(c.alias)}">
+    <label class="f" for="k-text">내용</label><textarea id="k-text" rows="8">${esc(c.text)}</textarea>
+    <p class="hint">${fmt(c.text.length)}자</p>
+    <div class="foot">${isNew ? "" : `<button class="btn danger" data-x="del">지우기</button>${c.text.length > 600 ? `<button class="btn" data-x="split">AI로 여러 장으로 나누기</button>` : ""}`}<span class="grow"></span><button class="btn" data-x="no">그만두기</button><button class="btn primary" data-x="ok">${isNew ? "만들기" : "저장"}</button></div>`, (r) => {
+    r.addEventListener("click", async (e) => {
+      const x = e.target.closest("[data-x]"); if (!x) return;
+      const a = x.dataset.x;
+      if (a === "no") return closeSheet();
+      if (a === "del") { if (!(await confirmSheet(`「${c.name}」 카드를 지울까요?`, "", "지우기", true))) return cardSheet(card); B.cards = B.cards.filter((y) => y !== card); save(); return vCards(); }
+      if (a === "split") return splitCard(card);
+      c.kind = $("#k-kind", r).value; c.mode = $("#k-mode", r).value; c.name = $("#k-name", r).value.trim(); c.alias = $("#k-alias", r).value.trim(); c.text = $("#k-text", r).value;
+      if (!c.name) return toast("이름을 적어 주세요");
+      if (isNew) B.cards.push(c);
+      save(); closeSheet(); vCards();
+    });
+  });
+}
+async function splitCard(card) {
+  if (needKey()) return;
+  openSheet(`<h2 id="sheet-h">카드 나누는 중…</h2><p class="hint">${esc(G.modelName(prefs.helper))}로 「${esc(card.name)}」를 인물·장소·물건별로 나눠요.</p>`);
+  try {
+    const r = await G.callJSON(prefs.helper, C.buildCardSplit(card.text), cfg({ think: "auto" }), C.CARD_SCHEMA);
+    addLedger("카드 나누기", prefs.helper, r.u, 0);
+    const items = (Array.isArray(r.value) ? r.value : []).filter((x) => x && x.name && x.text);
+    if (!items.length) { closeSheet(); return toast("나눌 것을 찾지 못했어요"); }
+    openSheet(`<h2 id="sheet-h">${items.length}장으로 나눴어요</h2><p class="hint">넣을 것만 고르세요. 원래 카드는 지우지 않고 "안 보냄"으로 돌려 둬요.</p>
+      <div style="margin-top:8px">${items.map((it, k) => `<label class="pick"><input type="checkbox" data-k="${k}" checked><span><b>[${esc(it.kind)}] ${esc(it.name)}</b>${it.alias ? ` <span class="hint">· ${esc(it.alias)}</span>` : ""}<small>${esc(it.text.slice(0, 200))}</small></span></label>`).join("")}</div>
+      <div class="foot"><button class="btn" data-x="no">그만두기</button><button class="btn primary" data-x="ok">고른 것 넣기</button></div>`, (el) => {
+      el.addEventListener("click", (e) => {
+        const x = e.target.closest("[data-x]"); if (!x) return;
+        if (x.dataset.x === "ok") {
+          const pick = $$("input[data-k]", el).filter((c) => c.checked).map((c) => items[+c.dataset.k]);
+          pick.forEach((it) => B.cards.push({ id: C.uid(), kind: CARD_KINDS.includes(it.kind) ? it.kind : "설정", name: it.name.trim(), alias: (it.alias || "").trim(), text: it.text.trim(), mode: "auto" }));
+          if (pick.length) { card.mode = "never"; if (!/나누기 전/.test(card.name)) card.name += " (나누기 전)"; }
+          save(); toast(`${pick.length}장을 넣었어요`);
+        }
+        closeSheet(); vCards();
+      });
+    });
+  } catch (e) { closeSheet(); toast(friendlyErr(e), 5000); }
+}
+
+// ── 책 설정 ───────────────────────────────────────────────
+function vBook() {
+  bar(B.title, "#/");
+  const st = styleOf(B.styleId);
+  view.innerHTML = `
+    <label class="f" for="bt">책 이름</label><input type="text" id="bt" value="${esc(B.title)}">
+    <label class="f" for="sys">AI에게 주는 기본 지시 (시스템 프롬프트)</label>
+    <textarea id="sys" rows="10">${esc(B.sys)}</textarea>
+    <div class="row-btns" style="margin-top:8px"><button class="btn small" id="sk1">기본 골격 넣기</button><button class="btn small" id="sk2">편집자 공동집필 골격 넣기</button><span class="hint grow" style="text-align:right">${fmt(B.sys.length)}자</span></div>
+    <label class="f" for="tg">한 화 분량 목표 (공백 빼고, 0이면 안 정함)</label><input type="number" id="tg" min="0" step="500" inputmode="numeric" value="${B.target || 0}">
+    <h3>문체</h3>
+    <div class="chips" id="stl"><button class="chip" aria-pressed="${!B.styleId}" data-s="">안 씀</button>${styles().map((s) => `<button class="chip" aria-pressed="${B.styleId === s.id}" data-s="${s.id}">${esc(s.name)}</button>`).join("")}<button class="chip" id="ns">+ 내 문체</button></div>
+    ${st ? `<p class="hint">${esc(st.summary || "")}</p><details style="margin-top:6px"><summary class="hint">규칙 보기</summary><pre class="hint" style="white-space:pre-wrap;font:inherit">${esc(st.rules)}</pre></details>
+      <div class="row-btns" style="margin-top:8px"><button class="btn small" id="es">${st.id.startsWith("b_") ? "고쳐서 내 문체로" : "고치기"}</button>${st.id.startsWith("b_") ? "" : `<button class="btn small danger" id="ds">이 문체 지우기</button>`}</div>` : ""}
+    <h3>사용 기록 (이 책)</h3>${ledgerHTML(B)}`;
+  $("#bt").oninput = (e) => { B.title = e.target.value || "이름 없는 책"; $("#title").textContent = B.title; save(); };
+  $("#sys").oninput = (e) => { B.sys = e.target.value; save(); };
+  $("#tg").oninput = (e) => { B.target = Math.max(0, +e.target.value || 0); save(); };
+  const putSk = async (txt, name) => { if (B.sys.trim() && B.sys !== txt && !(await confirmSheet(`지금 지시를 ${name}으로 덮어쓸까요?`, "지금 글은 사라져요.", "덮어쓰기"))) return; B.sys = txt; save(); vBook(); toast(name + "을 넣었어요"); };
+  $("#sk1").onclick = () => putSk(SKELETON, "기본 골격");
+  $("#sk2").onclick = () => putSk(EDITOR_SKELETON, "편집자 공동집필 골격");
+  $$("[data-s]").forEach((b) => b.onclick = () => { B.styleId = b.dataset.s; save(); vBook(); });
+  $("#ns").onclick = () => styleSheet(null);
+  if ($("#es")) $("#es").onclick = () => styleSheet(st);
+  if ($("#ds")) $("#ds").onclick = async () => { if (!(await confirmSheet(`「${st.name}」 문체를 지울까요?`, "", "지우기", true))) return; lib.styles = lib.styles.filter((s) => s !== st); lib.books.forEach((b) => { if (b.styleId === st.id) b.styleId = ""; }); save(); vBook(); };
+  bindLedger(B);
+}
+function styleSheet(st) {
+  const copy = st && st.id.startsWith("b_");
+  const s = st && !copy ? st : { id: "s_" + C.uid(), name: st ? st.name + " 고침" : "", summary: st ? st.summary : "", rules: st ? st.rules : "" };
+  openSheet(`<h2 id="sheet-h">${st && !copy ? "문체 고치기" : "내 문체"}</h2>
+    <label class="f" for="s-n">이름</label><input type="text" id="s-n" value="${esc(s.name)}" autofocus>
+    <label class="f" for="s-s">한 줄 설명</label><input type="text" id="s-s" value="${esc(s.summary || "")}">
+    <label class="f" for="s-r">규칙</label><textarea id="s-r" rows="10" placeholder="- 단문 중심&#10;- 감정은 행동으로">${esc(s.rules)}</textarea>
+    <div class="foot"><button class="btn" data-x="no">그만두기</button><button class="btn primary" data-x="ok">저장</button></div>`, (r) => {
+    r.addEventListener("click", (e) => {
+      const x = e.target.closest("[data-x]"); if (!x) return;
+      if (x.dataset.x === "ok") {
+        s.name = $("#s-n", r).value.trim() || "내 문체"; s.summary = $("#s-s", r).value.trim(); s.rules = $("#s-r", r).value;
+        if (!lib.styles.includes(s)) lib.styles.push(s);
+        B.styleId = s.id; save();
+      }
+      closeSheet(); vBook();
+    });
+  });
+}
+function addLedger(mode, model, u, secs, bk = B) {
+  const B = bk; if (!B) return;
+  const cost = G.costOf(u || {}, model);
+  const row = { t: Date.now(), m: mode, md: model, inTok: u.promptTokenCount || 0, ca: u.cachedContentTokenCount || 0, out: (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0), cost, s: Math.round(secs) };
+  B.ledger.unshift(row); if (B.ledger.length > 60) B.ledger.length = 60;
+  B.totals.in += row.inTok; B.totals.cached += row.ca; B.totals.out += row.out; if (cost !== null) B.totals.cost = (B.totals.cost || 0) + cost;
+}
+function ledgerHTML(b) {
+  if (!b.ledger.length) return `<p class="hint">아직 AI를 부른 적이 없어요.</p>`;
+  return `<p class="hint">모두 입력 ${fmt(b.totals.in)} (캐시 ${fmt(b.totals.cached)}) · 출력 ${fmt(b.totals.out)} 토큰${b.totals.cost ? ` · 아르곤 어림값 $${b.totals.cost.toFixed(3)}` : ""}</p>
+    <table class="ledger"><thead><tr><th>때</th><th>일</th><th>입력</th><th>출력</th></tr></thead><tbody>${b.ledger.slice(0, 20).map((r) => `<tr><td>${typeof r.t === "number" ? hm(r.t) : esc(r.t)}</td><td>${esc(r.m)} · ${esc(G.modelName(r.md))}</td><td>${fmt(r.inTok)}</td><td>${fmt(r.out)}</td></tr>`).join("")}</tbody></table>
+    <div class="row-btns end" style="margin-top:8px"><button class="btn small ghost" id="lc">기록 비우기</button></div>`;
+}
+function bindLedger(b) { const x = $("#lc"); if (x) x.onclick = () => { b.ledger = []; b.totals = { in: 0, cached: 0, out: 0 }; save(); render(); }; }
+
+// ── 개연성 검사 ────────────────────────────────────────────
+function vCheck() {
+  bar(B.title, `#/b/${B.id}`);
+  const ck = B.check;
+  view.innerHTML = `<h2>개연성 검사</h2><p class="hint">원고 전체와 설정 카드를 ${esc(G.modelName(prefs.model))}에 보내 인물 동기·설정 모순·복선 회수만 봐요. 원고는 고치지 않아요.</p>
+    <div class="row-btns" style="margin:12px 0"><button class="btn primary" id="run">${ck ? "다시 검사" : "검사하기"}</button><span class="hint" id="cp" role="status" aria-live="polite"></span></div>
+    <div id="cr">${ck ? checkHTML(ck) : ""}</div>`;
+  $("#run").onclick = async () => {
+    if (needKey()) return;
+    const q = C.buildCheck(B);
+    if (!B.chapters.some((c) => c.body.trim())) return toast("원고가 비었어요");
+    $("#run").disabled = true; $("#cp").textContent = "검사 중… 긴 원고는 몇 분 걸려요." + (q.cut ? " (너무 길어 끝부분만 보내요)" : "");
+    try {
+      const t0 = Date.now();
+      const r = await G.callJSON(prefs.model, q.prompt, cfg(), q.schema);
+      addLedger("개연성 검사", prefs.model, r.u, (Date.now() - t0) / 1000);
+      B.check = { at: Date.now(), cut: q.cut, items: Array.isArray(r.value) ? r.value : [] }; save();
+      if (route.name === "check") vCheck();
+    } catch (e) { $("#cp").textContent = friendlyErr(e); $("#run").disabled = false; }
+  };
+  $$("[data-go]").forEach((a) => a.onclick = () => {
+    const loc = a.dataset.go, n = C.chapterNo(loc);
+    const ch = B.chapters.find((c) => (n && C.chapterNo(c.title) === n) || (loc && c.title && loc.includes(c.title)));
+    if (!ch) return toast("그 화를 찾지 못했어요");
+    const q = a.dataset.q; if (q) { const at = ch.body.indexOf(q); if (at > -1) pendingSel = [at, at + q.length]; }
+    go(`#/b/${B.id}/c/${ch.id}`);
+  });
+}
+function checkHTML(ck) {
+  if (!ck.items.length) return `<p class="empty">${hm(ck.at)} 검사: 걸리는 곳이 없었어요.</p>`;
+  const items = [...ck.items].sort((a, b) => (a["심각도"] === "치명" ? 0 : 1) - (b["심각도"] === "치명" ? 0 : 1));
+  return `<p class="hint">${hm(ck.at)} 검사 · ${items.length}곳${ck.cut ? " · 끝부분만 봄" : ""}</p>` + items.map((it) => `<div class="check-item">
+    <div class="row-btns"><span class="sev ${it["심각도"] === "치명" ? "big" : ""}">${esc(it["심각도"] || "")}</span><span class="badge">${esc(it["기준"] || "")}</span><button class="btn ghost small" data-go="${esc(it["위치"] || "")}" data-q="${esc(it["인용"] || "")}">${esc(it["위치"] || "위치 모름")} ›</button></div>
+    ${it["인용"] ? `<p><q>${esc(it["인용"])}</q></p>` : ""}<p>${esc(it["문제"] || "")}</p>${it["고칠방법"] ? `<p class="hint">고칠 방법: ${esc(it["고칠방법"])}</p>` : ""}</div>`).join("");
+}
+
+// ── 앱 설정 ───────────────────────────────────────────────
+const SF_OPTS = [["OFF", "끔"], ["BLOCK_NONE", "막지 않음"], ["BLOCK_ONLY_HIGH", "높음만 막기"], ["BLOCK_MEDIUM_AND_ABOVE", "중간부터 막기"], ["BLOCK_LOW_AND_ABOVE", "낮음부터 막기"]];
+function vSet() {
+  bar("앱 설정", lib.cur && findBook(lib.cur) ? `#/b/${lib.cur}` : "#/");
+  const opt = (list, v) => list.map(([a, b]) => `<option value="${a}" ${String(v) === String(a) ? "selected" : ""}>${b}</option>`).join("");
+  const mopts = (v) => G.modelList().map((m) => `<option value="${m.id}" ${v === m.id ? "selected" : ""}>${esc(m.name)} (${esc(m.id)})</option>`).join("");
+  view.innerHTML = `
+    <h3 style="margin-top:0">Gemini 키</h3>
+    <input type="password" id="key" value="${esc(prefs.key)}" placeholder="AIza…" autocomplete="off" aria-label="Gemini API 키">
+    <label class="check"><input type="checkbox" id="ksave" ${prefs.save ? "checked" : ""}> 이 기기에 키 저장하기</label>
+    <p class="hint">키는 이 폰에만 두고 Google로만 보내요. 저장을 끄면 앱을 닫을 때 잊어요. 키는 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>에서 받아요.</p>
+    <h3>모델</h3>
+    <label class="f" for="mdl">쓰기 모델</label><select id="mdl">${mopts(prefs.model)}</select>
+    <label class="f" for="hlp">요약·카드 제안 모델 (싸고 빠른 것)</label><select id="hlp">${mopts(prefs.helper)}</select>
+    <div class="row-btns" style="margin-top:8px"><button class="btn small" id="ml">키로 모델 목록 새로 불러오기</button><span class="hint" id="mls"></span></div>
+    <div class="two"><div><label class="f" for="thk">생각 깊이</label><select id="thk">${opt([["auto", "모델에 맡김"], ["low", "얕게"], ["high", "깊게"]], prefs.think)}</select></div>
+      <div><label class="f" for="tmp">온도 (0~2)</label><input type="number" id="tmp" min="0" max="2" step="0.05" value="${prefs.temp}"></div></div>
+    <label class="f" for="mt">한 번에 받을 최대 토큰</label><input type="number" id="mt" min="1024" step="1024" value="${prefs.maxTok}">
+    <label class="check"><input type="checkbox" id="th" ${prefs.thought ? "checked" : ""}> 생각 요약도 받아 보기</label>
+    <h3>앞 화를 보내는 법</h3>
+    <select id="snd" aria-label="앞 화를 보내는 법">${opt([["all", "전부 보내기 (같은 앞부분은 캐시로 싸져요)"], ["recap", "옛 화는 요약, 최근 몇 화만 원문"], ["tail", "끝부분만 보내기"]], prefs.send)}</select>
+    <div class="two"><div><label class="f" for="kp">원문으로 보낼 최근 화 수</label><input type="number" id="kp" min="1" max="20" value="${prefs.keep}"></div>
+      <div><label class="f" for="tl">끝부분 글자 수</label><input type="number" id="tl" min="5000" step="5000" value="${prefs.tail}"></div></div>
+    <h3>막혔을 때</h3>
+    <label class="check"><input type="checkbox" id="au" ${prefs.auto ? "checked" : ""}> 거절·막힘이면 알아서 다시 쓰기 (필터 풀기 → 다른 모델 → 끝부분만, 최대 ${C.AUTO_MAX}번)</label>
+    <label class="check"><input type="checkbox" id="sg" ${prefs.suggest ? "checked" : ""}> 화를 넣으면 설정 카드에 더할 것 찾아 주기</label>
+    <details style="margin-top:6px"><summary class="hint" style="min-height:44px;display:flex;align-items:center">안전 필터 (4칸)</summary>
+      ${G.CATS.map((c, i) => `<label class="f" for="sf${i}">${C.SF_NAME[c]}</label><select id="sf${i}" data-sf="${i}">${opt(SF_OPTS, prefs.sf[i])}</select>`).join("")}</details>
+    <h3>생각하는 법</h3>
+    <p class="hint">본문을 쓰기 전에 AI가 어떤 순서로 생각할지 정해요. 화 화면에서 골라 써요.</p>
+    <ul class="list" style="margin-top:8px">${mindList().map((m) => `<li><button class="item" data-m="${m.id}"><b>${esc(m.name)}</b><small>${esc(m.rules.replace(/\s+/g, " ").slice(0, 60))}</small></button></li>`).join("")}</ul>
+    <div class="row-btns" style="margin-top:8px"><button class="btn small" id="nm">+ 내 방식</button></div>
+    <h3>서재 백업</h3>
+    <div class="row-btns"><button class="btn" id="ex">서재 내보내기</button><button class="btn" id="im">백업 가져오기</button><input type="file" id="imf" accept=".json,application/json" hidden></div>
+    <p class="hint">옛 집필방 백업(서재 내보내기, 한 권 백업)도 가져올 수 있어요.</p>
+    <div class="row-btns" style="margin-top:8px"><button class="btn small" id="old">옛 집필방 서재 다시 가져오기</button><a class="btn small ghost" href="옛판.html">옛 집필방 열기</a></div>
+    <p class="hint">처음 열 때 옛 집필방의 책을 옮겨 왔어요. 옛 자료는 지우지 않았어요. 옛 화면에서 더 쓴 게 있으면 "다시 가져오기"로 책을 더해요.</p>
+    <p class="hint" style="margin-top:24px">집필방 v3 · 저장: ${storeInfo}</p>`;
+  const bind = (id, k, f = (v) => v) => { $("#" + id).onchange = (e) => { prefs[k] = f(e.target.type === "checkbox" ? e.target.checked : e.target.value); savePrefs(); }; };
+  $("#key").oninput = (e) => { prefs.key = e.target.value.trim(); savePrefs(); };
+  bind("ksave", "save"); bind("mdl", "model"); bind("hlp", "helper"); bind("thk", "think"); bind("tmp", "temp", Number); bind("mt", "maxTok", Number);
+  bind("th", "thought"); bind("snd", "send"); bind("kp", "keep", Number); bind("tl", "tail", Number); bind("au", "auto"); bind("sg", "suggest");
+  $$("[data-sf]").forEach((s) => s.onchange = () => { prefs.sf[+s.dataset.sf] = s.value; savePrefs(); });
+  $("#ml").onclick = async () => {
+    if (needKey()) return;
+    $("#mls").textContent = "불러오는 중…";
+    try { const l = await G.loadModels(prefs.key); prefs.models = l; savePrefs(); vSet(); toast(`모델 ${l.length}개를 불러왔어요`); }
+    catch (e) { $("#mls").textContent = friendlyErr(e); }
+  };
+  $$("[data-m]").forEach((b) => b.onclick = () => mindSheet(mindOf(b.dataset.m)));
+  $("#nm").onclick = () => mindSheet(null);
+  $("#ex").onclick = async () => { await S.flush(); download(`jipilbang-seojae-${today()}.json`, S.exportLib(lib, prefs), "application/json"); };
+  $("#im").onclick = () => $("#imf").click();
+  $("#imf").onchange = (e) => {
+    const f = e.target.files[0]; if (!f) return; e.target.value = "";
+    const rd = new FileReader();
+    rd.onload = () => {
+      try {
+        const got = S.readBackup(JSON.parse(rd.result), f.name);
+        const n = S.addBooks(lib, got);
+        if (got.prefs && got.prefs.key && !prefs.key) { prefs.key = got.prefs.key; prefs.save = !!got.prefs.save; savePrefs(); }
+        save(); toast(`${n}권을 서재에 더했어요`); go("#/");
+      } catch (err) { toast("백업 파일을 읽지 못했어요: " + err.message, 5000); }
+    };
+    rd.readAsText(f);
+  };
+  $("#old").onclick = async () => {
+    const got = await S.reloadOld();
+    if (!got) return toast("옛 집필방 자료를 찾지 못했어요");
+    if (!(await confirmSheet(`옛 집필방의 책 ${got.books.length}권을 서재에 더할까요?`, "지금 서재의 책은 그대로 두고, 같은 책이면 \"(가져옴)\"을 붙여 따로 더해요.", "더하기"))) return;
+    const n = S.addBooks(lib, got); save(); toast(`${n}권을 더했어요`); go("#/");
+  };
+}
+function mindSheet(m) {
+  const builtin = m && MINDS[m.id];
+  openSheet(`<h2 id="sheet-h">${m ? esc(m.name) : "내 생각하는 법"}</h2>
+    ${builtin ? "" : `<label class="f" for="m-n">이름</label><input type="text" id="m-n" value="${esc(m ? m.name : "")}" autofocus>`}
+    <label class="f" for="m-r">지침</label><textarea id="m-r" rows="10">${esc(m ? m.rules : "")}</textarea>
+    <div class="foot">${builtin && prefs.mindEdits[m.id] !== undefined ? `<button class="btn" data-x="reset">처음 글로</button>` : ""}${m && !builtin ? `<button class="btn danger" data-x="del">지우기</button>` : ""}<span class="grow"></span><button class="btn" data-x="no">그만두기</button><button class="btn primary" data-x="ok">저장</button></div>`, (r) => {
+    r.addEventListener("click", (e) => {
+      const x = e.target.closest("[data-x]"); if (!x) return;
+      const a = x.dataset.x;
+      if (a === "reset") delete prefs.mindEdits[m.id];
+      if (a === "del") { prefs.myMinds = prefs.myMinds.filter((y) => y.id !== m.id); if (prefs.mind === m.id) prefs.mind = "off"; }
+      if (a === "ok") {
+        const rules = $("#m-r", r).value;
+        if (builtin) prefs.mindEdits[m.id] = rules;
+        else if (m) { const y = prefs.myMinds.find((z) => z.id === m.id); y.name = $("#m-n", r).value.trim() || y.name; y.rules = rules; }
+        else prefs.myMinds.push({ id: "my_" + C.uid(), name: $("#m-n", r).value.trim() || "내 방식", rules });
+      }
+      if (a !== "no") savePrefs();
+      closeSheet(); vSet();
+    });
+  });
+}
+
+// ── 시작 ──────────────────────────────────────────────────
+let storeInfo = "";
+async function boot() {
+  prefs = S.loadPrefs();
+  if (Array.isArray(prefs.models) && prefs.models.length) G.setModels(prefs.models);
+  const got = await S.loadLib();
+  lib = got.lib;
+  storeInfo = got.idb ? "이 기기(IndexedDB)" : "이 기기(localStorage, 용량 작음)";
+  if (got.from === "v2" || got.from === "v1") {
+    lib.books.forEach((b) => { if (!b.target && prefs.target) b.target = prefs.target; });
+    S.saveLib(lib); await S.flush();
+    setTimeout(() => toast(`옛 집필방의 책 ${lib.books.length}권을 화별로 나눠 옮겼어요. 옛 자료는 그대로 있어요.`, 6000), 300);
+  }
+  if (!location.hash && lib.cur && findBook(lib.cur)) history.replaceState(null, "", `#/b/${lib.cur}`);
+  render();
+  if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+boot();
