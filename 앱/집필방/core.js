@@ -365,7 +365,7 @@ export function troubleOf(out) {
 }
 /** 오류 글을 보고 다시 할 만한지 */
 export function errorKind(msg) {
-  return /threshold/i.test(msg) ? "threshold" : /HTTP 5\d\d/.test(msg) ? "block" : null;
+  return /threshold/i.test(msg) ? "threshold" : /HTTP (5\d\d|408)|moderation/.test(msg) ? "block" : null;
 }
 /**
  * 거절·막힘 뒤 알아서 다시 쓰는 다음 길 (옛 집필방 autoNext와 같은 순서).
@@ -400,6 +400,8 @@ export function whyStopped(out) {
     : out.fin === "PROHIBITED_CONTENT" ? "설정으로 못 여는 필터에 걸렸어요(PROHIBITED_CONTENT). 앞 화를 끝부분만 보내면 줄어요."
     : out.fin === "MAX_TOKENS" ? "출력 한도에서 끊겼어요. \"이어 쓰기\"로 더 받을 수 있어요."
     : out.fin === "RECITATION" ? "기존 글과 너무 비슷하다고 멈췄어요(RECITATION)."
+    : out.fin === "CONTENT_FILTER" ? "모델 회사의 필터에 걸려 멈췄어요. 다른 모델로 해 보세요."
+    : out.fin === "ERROR" ? "쓰다가 모델 쪽 오류로 끊겼어요" + (out.err ? ` (${out.err})` : "") + ". 여기까지 쓴 것은 남아 있어요."
     : !out.text ? "모델이 아무 문장도 돌려주지 않았어요" + (out.fin ? ` (${out.fin})` : "") + "."
     : looksRefusal(out.text) ? "모델이 본문 대신 거절문을 돌려준 것 같아요."
     : out.fin && out.fin !== "STOP" ? "멈춘 까닭: " + out.fin : "";
