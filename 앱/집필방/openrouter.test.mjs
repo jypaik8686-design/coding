@@ -40,6 +40,7 @@ assert.equal(C.errorKind("오픈라우터 HTTP 402 — no credits"), null);
 const sent = [];
 const enc = new TextEncoder();
 globalThis.fetch = async (url, opt) => {
+  new Headers(opt.headers); // 브라우저처럼 머리글에 ISO-8859-1 밖 글자가 있으면 여기서 터진다
   sent.push({ url, body: JSON.parse(opt.body), auth: opt.headers.Authorization });
   const body = JSON.parse(opt.body);
   if (body.stream) {
@@ -61,4 +62,8 @@ const j = await OR.callJSON("a/b", "카드", { orKey: "K" }, C.CARD_SCHEMA);
 assert.equal(sent.length, 3, "스키마를 못 받으면 스키마 없이 한 번 더");
 assert.ok(!sent[2].body.response_format);
 assert.deepEqual(j.value, [{ kind: "인물", name: "갑", text: "을" }]);
+// 5) 키 다듬기·검사
+assert.equal(C.cleanKey(" sk-or-1​23\n"), "sk-or-123");
+await assert.rejects(OR.call("a/b", "x", { orKey: "sk-or-키" }, () => {}), /키에 영문·숫자·기호가 아닌 글자/);
+await assert.rejects(OR.call("a/b", "x", { orKey: "" }), /키가 비어/);
 console.log("오픈라우터 시험 모두 통과");

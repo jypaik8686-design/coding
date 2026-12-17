@@ -1,6 +1,6 @@
 // 집필방 v3 — 저장. IndexedDB 'jipilbang'/'kv'의 'lib3' 칸에 둔다.
 // 옛 집필방이 쓰던 'lib' 칸, localStorage 'jipilbang.lib.v2'·'jipilbang.v1'은 읽기만 하고 지우지 않는다(옛판.html이 그대로 읽을 수 있게).
-import { libFromOld, fixBook, newBook, uid } from "./core.js";
+import { libFromOld, fixBook, newBook, uid, cleanKey } from "./core.js";
 
 const KEY = "lib3", LS_FALLBACK = "jipilbang.lib.v3", LS_PREFS = "jipilbang.prefs.v3";
 let db = null;
@@ -68,7 +68,7 @@ export function prefsFromOld(p) {
 }
 export function loadPrefs() {
   const p3 = lsJSON(LS_PREFS);
-  if (p3 && p3.v === 3) return { ...DEFAULT_PREFS, ...p3 };
+  if (p3 && p3.v === 3) { const o = { ...DEFAULT_PREFS, ...p3 }; o.key = cleanKey(o.key); o.orKey = cleanKey(o.orKey); return o; }
   const p2 = lsJSON("jipilbang.prefs.v2") || ((lsJSON("jipilbang.v1") || {}).prefs);
   return prefsFromOld(p2);
 }

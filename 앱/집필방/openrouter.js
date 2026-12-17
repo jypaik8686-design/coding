@@ -1,5 +1,7 @@
 // 집필방 v3 — OpenRouter 부르기. 키는 Authorization 머리글로만 보낸다.
+// 머리글 값은 브라우저가 ISO-8859-1만 받으므로 영문으로만 쓴다(한글이면 fetch가 바로 실패한다).
 // 답은 gemini.js와 같은 모양 {text, thought, fin, u, ratings}으로 돌려줘서 나머지 코드는 어느 쪽인지 몰라도 된다.
+import { checkKey } from "./core.js";
 export const OR_API = "https://openrouter.ai/api/v1/";
 
 /** 모델 id에 "/"가 있으면 오픈라우터 모델(예: anthropic/claude-…, google/gemini-…) */
@@ -21,7 +23,7 @@ export function fromList(m) {
 }
 /** 글을 받는 모델만(그림·소리만 내는 것 빼고) */
 export async function loadORModels(key) {
-  const res = await fetch(OR_API + "models", { headers: key ? { Authorization: "Bearer " + key } : {} });
+  const res = await fetch(OR_API + "models", { headers: key ? { Authorization: "Bearer " + checkKey(key, "오픈라우터") } : {} });
   if (!res.ok) throw await errOf(res);
   const data = await res.json();
   return (data.data || [])
@@ -74,8 +76,8 @@ export function body(model, prompt, cfg, stream) {
 }
 const headers = (key) => ({
   "Content-Type": "application/json",
-  Authorization: "Bearer " + key,
-  "X-Title": "집필방",
+  Authorization: "Bearer " + checkKey(key, "오픈라우터"),
+  "X-Title": "Jipilbang",
 });
 /** OpenRouter의 끝난 까닭 → 제미니 이름(core.js의 troubleOf·whyStopped가 읽는 이름) */
 export function finOf(f) {
