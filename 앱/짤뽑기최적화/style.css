@@ -701,7 +701,7 @@ dialog.appdlg button.danger { background: var(--accent); }
 :root {
   --bg: #08090a; --card: #0f1011; --card2: #141516; --card3: #18191a;
   --line: #23252a; --line2: #34343a;
-  --ink: #f7f8f8; --ink2: #d0d6e0; --dim: #8a8f98; --dim2: #62666d;
+  --ink: #f7f8f8; --ink2: #d0d6e0; --dim: #8a8f98; --dim2: #7c818a;
   --accent: #5e6ad2; --accent-ink: #828fff; --gold: var(--dim);
   --danger: #eb5757; --radius: 8px;
 }

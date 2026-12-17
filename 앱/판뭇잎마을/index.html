@@ -59,7 +59,7 @@
   #pstatus{left:26px;color:#3a3a5a} #estatus{right:26px;color:#c9a227}
   #roundLbl{position:absolute;top:10px;width:100%;text-align:center;font-size:15px;color:rgba(23,19,15,.6)}
   #streakLbl{position:absolute;top:30px;width:100%;text-align:center;font-size:18px;font-weight:900;color:#c9a227}
-  #hint{position:absolute;bottom:12px;width:100%;text-align:center;font-size:12.5px;color:rgba(23,19,15,.4)}
+  #hint{position:absolute;bottom:12px;width:100%;text-align:center;font-size:12.5px;color:rgba(23,19,15,.65)}
   #prompt{position:absolute;top:34%;width:100%;text-align:center;font-size:22px;font-weight:900;color:#c9a227;display:none}
   #chat{position:absolute;font-size:14px;color:#5a4a7a;display:none;max-width:240px}
   .fx{position:absolute;font-weight:900;display:none;text-shadow:0 0 6px rgba(242,234,216,.8)}
@@ -109,7 +109,7 @@ body[data-rotated="true"]{--thumb-right:max(18px,env(safe-area-inset-bottom,0px)
 #btnParry{width:76px;height:76px;right:calc(var(--thumb-right) + 112px);bottom:calc(var(--thumb-bottom) + 8px)}
 #btnDash{width:64px;height:64px;right:calc(var(--thumb-right) + 32px);bottom:calc(var(--thumb-bottom) + 112px)}
 #combatGuide{left:175px;right:225px;width:auto;bottom:10px;font-size:10px;line-height:1.6;color:#3f493e;text-shadow:0 1px #f2ead8}
-#ppostPanel{position:absolute;top:48px;left:26px;width:30vw;max-width:300px;font-size:10px;color:#3f493e}
+#ppostPanel{position:absolute;top:48px;left:26px;width:30vw;max-width:300px;font-size:11px;color:#3f493e}
 #ppostTrack{height:6px;border:1px solid #514837;background:#d5cbb6;margin-top:3px}
 #ppost{height:100%;width:0;background:#697c51;transition:width .08s linear}
 #ppostPanel.danger #ppost{background:#b3202a}#postureNotice{position:absolute;top:27%;left:25%;width:50%;text-align:center;font-size:15px;font-weight:900;color:#8f2026;text-shadow:0 1px #fff3d6}
@@ -117,7 +117,7 @@ body[data-rotated="true"]{--thumb-right:max(18px,env(safe-area-inset-bottom,0px)
 #combatGuide{padding:5px 8px;background:rgba(242,234,216,.94);border:1px solid rgba(81,72,55,.28);border-radius:5px;text-shadow:none;color:#263531}
 #moveGuide{background:rgba(242,234,216,.85)}#screen .inner{top:8%}#screen .lines{margin-top:12px}#screen .go{margin-top:16px}
 @media(max-height:360px){#btnBrush{width:84px;height:84px}#btnParry{right:calc(var(--thumb-right) + 100px)}#btnDash{bottom:calc(var(--thumb-bottom) + 100px)}#combatGuide{font-size:9px}#screen .lines{font-size:10px}#screen h2{font-size:14px}}
-#inkPanel{position:absolute;left:26px;top:79px;width:30vw;max-width:300px;font-size:10px;color:#263531}
+#inkPanel{position:absolute;left:26px;top:79px;width:30vw;max-width:300px;font-size:11px;color:#263531}
 #inkTrack{height:7px;border:1px solid #514837;background:#d5cbb6;margin-top:3px}
 #inkFill{height:100%;width:100%;background:#3d7980}#inkPanel.low #inkFill{background:#b3202a}
 #pstatus{top:114px}#landscapeBtn{top:137px}#rotateNote{top:169px}
@@ -133,10 +133,10 @@ body[data-screen="true"] .tbtn,body[data-screen="true"] #moveGuide,body[data-scr
 body[data-screen="true"] #hud>*:not(#screen):not(#err){visibility:hidden}
 #moveGuide{width:116px;height:66px;font-size:11px;border-width:1px;opacity:.7}
 #combatGuide{border:0;background:rgba(242,234,216,.82);font-size:12px;min-height:0;padding:4px 10px}
-#ppostPanel{top:49px;font-size:9px;width:24vw;max-width:230px}
-#inkPanel{top:75px;font-size:9px;width:24vw;max-width:230px}
+#ppostPanel{top:49px;font-size:11px;width:24vw;max-width:230px}
+#inkPanel{top:75px;font-size:11px;width:24vw;max-width:230px}
 #ppostTrack,#inkTrack{height:4px;margin-top:2px}
-#pstatus{top:102px;font-size:10px}#landscapeBtn{top:124px;font-size:10px}#rotateNote{top:153px}
+#pstatus{top:102px;font-size:10px}#landscapeBtn{top:124px;font-size:11px}#rotateNote{top:153px}
 #postureNotice{top:24%;font-size:12px}#streakLbl{font-size:13px;top:34px}
 #banner{top:12px;width:34%;left:33%}#bMain{font-size:12px;padding:3px 8px}#bSub{display:none}#roundLbl{top:61px;font-size:11px}
 #screen .startLine{color:#263e35}
@@ -171,7 +171,7 @@ html,body{background:#eeeee5;color:#202620;font-family:'Gowun Batang',serif}
 #moveGuide{border-radius:0;border-color:#676b5b;background:rgba(238,238,229,.84);color:#333b31}
 #combatGuide{background:rgba(238,238,229,.90);color:#333b31}
 #dangerCue{left:calc(50% - 44px);top:35%;font-size:12px;padding:3px 7px;border:2px solid #a74737;background:rgba(238,238,229,.91);color:#a74737;transform:rotate(-3deg)}
-#assistToggle{position:absolute;pointer-events:auto;left:26px;top:104px;min-height:32px;padding:4px 7px;border:1px solid #656959;background:rgba(238,238,229,.88);color:#353d31;font:10px 'Gowun Batang',serif;touch-action:none}
+#assistToggle{position:absolute;pointer-events:auto;left:26px;top:104px;min-height:32px;padding:4px 7px;border:1px solid #656959;background:rgba(238,238,229,.88);color:#353d31;font:11px 'Gowun Batang',serif;touch-action:none}
 #landscapeBtn{top:142px;background:#eeeee5;border-radius:0;color:#353d31}#pstatus{top:183px}
 #parryCue{display:none;position:absolute;left:50%;top:28%;width:114px;height:42px;transform:translate(-50%,-50%);color:#393c2f;text-align:center;font-size:11px;background:rgba(238,238,229,.90)}
 #parryCue i{position:absolute;left:50%;top:19px;width:calc(8px + var(--cue-gap)*2);height:12px;border-left:2px solid #6c571e;border-right:2px solid #6c571e;transform:translateX(-50%)}
@@ -180,7 +180,7 @@ html,body{background:#eeeee5;color:#202620;font-family:'Gowun Batang',serif}
 #vig{background:radial-gradient(ellipse at center,transparent 65%,rgba(40,40,30,.12) 100%)}
 #assistToggle:focus-visible,.tbtn:focus-visible{outline:2px solid #a74737;outline-offset:3px}
 /* Enemy posture reads as accumulated pressure, separate from HP. */
-#epostPanel{position:absolute;right:26px;top:49px;width:30vw;max-width:300px;font-size:10px;text-align:right;color:#54482c}
+#epostPanel{position:absolute;right:26px;top:49px;width:30vw;max-width:300px;font-size:11px;text-align:right;color:#54482c}
 #epostWrap{position:static;box-sizing:border-box;width:100%;max-width:none;height:6px;margin-top:3px}
 #epost{float:none;background:#9b7e36}#epostPanel.broken #epost{background:#a74737}
 #estatus{top:80px;font-size:10px;letter-spacing:0;color:#645137}
@@ -188,18 +188,18 @@ html,body{background:#eeeee5;color:#202620;font-family:'Gowun Batang',serif}
 #prompt{top:auto;bottom:63px;left:32%;width:36%;box-sizing:border-box;padding:5px 8px;background:rgba(238,238,229,.95);border-bottom:2px solid #a74737;font-size:12px;color:#81382c;text-shadow:none}
 /* Resistance drains independently of accumulated posture. Quiet ochre, no new mesh. */
 #fpBrush{right:13%}
-#epoPanel{position:absolute;right:26px;top:80px;width:30vw;max-width:300px;text-align:right;font-size:9px;color:#62502f}
+#epoPanel{position:absolute;right:26px;top:80px;width:30vw;max-width:300px;text-align:right;font-size:11px;color:#62502f}
 #epoTrack{height:4px;border:1px solid #76623d;margin-top:2px;background:rgba(238,238,229,.9)}
 #epoFill{height:100%;background:#76623d}#epoPanel.armored #epoFill{background:#ac843a}
 #estatus{top:109px}#attackCue{position:absolute;right:26px;top:127px;max-width:30vw;font-size:11px;text-align:right;color:#4d4838;background:rgba(238,238,229,.88);padding:3px 6px;border-bottom:1px solid #76623d;display:none}
 #attackCue.armored{color:#735522;border-color:#ac843a}#attackCue.interrupt{color:#923f31;border-color:#a74737}
-@media(max-height:420px){#epoPanel{font-size:9px}#attackCue{font-size:10px;top:125px}}
+@media(max-height:420px){#epoPanel{font-size:11px}#attackCue{font-size:10px;top:125px}}
 /* Ink theatre HUD: uncluttered control margin, no vignette over the weapon. */
 #vig{background:radial-gradient(ellipse at center,transparent 78%,rgba(20,36,38,.12) 100%)}
 #fpBrush{right:24%;height:79%;bottom:-17%}
 #chaseCue{color:#263b37;background:rgba(238,238,229,.96);border-bottom:2px solid #687c6a}
 .pname,#roundLbl{background:rgba(238,238,229,.8);padding:2px 4px;box-sizing:border-box}
-#moveGuide{opacity:.65;font-size:10px;width:94px;height:58px}
+#moveGuide{opacity:.85;font-size:11px;width:94px;height:58px}
 @media(max-height:420px){#landscapeBtn{top:142px!important;min-height:26px}#assistToggle{min-height:26px!important}#pstatus{top:171px}}
 /* Compact opt-in settings, kept outside the sword reading area. */
 #settingsButton{position:absolute;left:132px;top:104px;width:32px;height:28px;pointer-events:auto;background:#eeeee5;border:1px solid #656959;color:#353d31;font-size:18px}
