@@ -36,7 +36,7 @@ function put(k, v) {
 const lsJSON = (k) => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch { return null; } };
 
 export const DEFAULT_PREFS = {
-  v: 3, key: "", save: false, model: "gemini-4-carbon", helper: "gemini-3.8-flash",
+  v: 3, key: "", orKey: "", orModels: [], save: false, model: "gemini-4-carbon", helper: "gemini-3.8-flash",
   think: "auto", temp: 0.9, maxTok: 32768, sf: ["OFF", "OFF", "OFF", "OFF"],
   send: "all", keep: 3, tail: 60000, auto: true, takes: 1, thought: false, suggest: true,
   mind: "off", mindEdits: {}, myMinds: [], target: 0, font: 18, night: false,
@@ -73,7 +73,7 @@ export function loadPrefs() {
   return prefsFromOld(p2);
 }
 export function savePrefs(p) {
-  const out = { ...p }; if (!out.save) out.key = "";
+  const out = { ...p }; if (!out.save) { out.key = ""; out.orKey = ""; }
   try { localStorage.setItem(LS_PREFS, JSON.stringify(out)); } catch {}
 }
 
@@ -129,7 +129,7 @@ export function addBooks(lib, got) {
   return got.books.length;
 }
 export function exportLib(lib, prefs) {
-  const p = { ...prefs }; if (!p.save) p.key = "";
+  const p = { ...prefs }; if (!p.save) { p.key = ""; p.orKey = ""; }
   return JSON.stringify({ kind: "jipilbang-lib", v: 3, at: new Date().toISOString(), lib, prefs: p });
 }
 /** 옛 집필방 자료를 다시 읽는다(앱 설정의 "다시 가져오기") */
