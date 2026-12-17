@@ -859,8 +859,8 @@ function vSet() {
     <p class="hint">처음 열 때 옛 집필방의 책을 옮겨 왔어요. 옛 자료는 지우지 않았어요. 옛 화면에서 더 쓴 게 있으면 "다시 가져오기"로 책을 더해요.</p>
     <p class="hint" style="margin-top:24px">집필방 v3 · 저장: ${storeInfo}</p>`;
   const bind = (id, k, f = (v) => v) => { $("#" + id).onchange = (e) => { prefs[k] = f(e.target.type === "checkbox" ? e.target.checked : e.target.value); savePrefs(); }; };
-  $("#key").oninput = (e) => { prefs.key = e.target.value.trim(); savePrefs(); };
-  $("#okey").oninput = (e) => { prefs.orKey = e.target.value.trim(); savePrefs(); };
+  $("#key").oninput = (e) => { prefs.key = C.cleanKey(e.target.value); savePrefs(); };
+  $("#okey").oninput = (e) => { prefs.orKey = C.cleanKey(e.target.value); savePrefs(); };
   paintOR();
   $("#orl").onclick = async () => {
     $("#orls").textContent = "불러오는 중…";

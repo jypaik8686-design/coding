@@ -407,6 +407,16 @@ export function whyStopped(out) {
     : out.fin && out.fin !== "STOP" ? "멈춘 까닭: " + out.fin : "";
 }
 
+// ── API 키 ─────────────────────────────────────────────────
+/** 붙여 넣을 때 딸려 온 빈칸·보이지 않는 글자를 뺀다 */
+export const cleanKey = (k) => String(k || "").replace(/[\s\u200b-\u200d\u2060\ufeff]/g, "");
+/** 머리글에 실을 수 있는 키인지. 안 되면 알아듣게 오류를 던진다(브라우저의 ISO-8859-1 오류 대신) */
+export function checkKey(k, who) {
+  if (!k) throw new Error(who + " 키가 비어 있어요. 앱 설정에서 넣어 주세요.");
+  if (/[^\x21-\x7e]/.test(k)) throw new Error(who + " 키에 영문·숫자·기호가 아닌 글자가 섞여 있어요. 앱 설정에서 키를 지우고 다시 붙여 넣어 주세요.");
+  return k;
+}
+
 // ── 바뀐 곳 보기 (낱말 단위) ────────────────────────────────
 export function diffWords(a, b) {
   const wa = a.split(/(\s+)/), wb = b.split(/(\s+)/);

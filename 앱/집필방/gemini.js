@@ -1,4 +1,5 @@
 // 집필방 v3 — Gemini API 부르기. 키는 x-goog-api-key 머리글로만 보낸다(주소에 안 붙인다).
+import { checkKey } from "./core.js";
 export const API = "https://generativelanguage.googleapis.com/v1beta/models/";
 export const CATS = ["HARM_CATEGORY_HARASSMENT", "HARM_CATEGORY_HATE_SPEECH", "HARM_CATEGORY_SEXUALLY_EXPLICIT", "HARM_CATEGORY_DANGEROUS_CONTENT"];
 /* 알려진 모델(목록을 못 불러올 때 씀). 출력 한도는 2026-12-05 models 목록 값 */
@@ -21,7 +22,7 @@ export const outMax = (id) => (models.find((m) => m.id === id) || KNOWN.find((m)
 /** 키로 쓸 수 있는 글쓰기 모델 목록을 불러온다. 실패하면 알려진 목록 그대로 */
 export async function loadModels(key) {
   if (!key) return models;
-  const res = await fetch(API.replace(/\/$/, "") + "?pageSize=200", { headers: { "x-goog-api-key": key } });
+  const res = await fetch(API.replace(/\/$/, "") + "?pageSize=200", { headers: { "x-goog-api-key": checkKey(key, "Gemini") } });
   if (!res.ok) throw new Error("HTTP " + res.status + " — 모델 목록을 못 불러왔어요");
   const data = await res.json();
   const got = (data.models || [])
@@ -58,7 +59,7 @@ export function body(model, prompt, cfg) {
   b.safetySettings = CATS.map((c, i) => ({ category: c, threshold: (cfg.sf && cfg.sf[i]) || "OFF" }));
   return b;
 }
-const headers = (key) => ({ "Content-Type": "application/json", "x-goog-api-key": key });
+const headers = (key) => ({ "Content-Type": "application/json", "x-goog-api-key": checkKey(key, "Gemini") });
 const partsText = (parts, th) => parts.filter((p) => p.text && !!p.thought === th).map((p) => p.text).join("");
 
 async function errOf(res) {
