@@ -44,6 +44,30 @@
     background: radial-gradient(ellipse at 50% 40%, rgba(255,220,240,.30), rgba(150,120,210,.14) 55%, transparent 78%);
     box-shadow: 0 0 80px rgba(255,200,230,.14);
   }
+  /* P2: LED 색이 바닥에 비치는 반사 */
+  #discGlow {
+    position: absolute; left: 50%; top: 12%; width: 82%; aspect-ratio: 1 / .72;
+    transform: translateX(-50%); border-radius: 50%; pointer-events: none;
+    background: linear-gradient(120deg, var(--c1,#ffd6e8) 0%, var(--c2,#c3f0e2) 35%, var(--c3,#b9dcff) 68%, var(--c4,#fff2b3) 100%);
+    filter: blur(3vmin); opacity: .30;
+  }
+  /* P2: 스포트라이트 빔 3개(반투명 사다리꼴) */
+  #beams { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+  .beam {
+    position: absolute; left: 50%; top: -14%; width: 44vmin; height: 108vmin; margin-left: -22vmin;
+    transform-origin: 50% 0; clip-path: polygon(44% 0%, 56% 0%, 100% 100%, 0% 100%);
+    background: linear-gradient(to bottom, rgba(255,255,255,.34) 0%, rgba(255,255,255,.13) 45%, rgba(255,255,255,0) 82%);
+    filter: blur(1.6vmin); mix-blend-mode: screen; will-change: transform;
+  }
+  .b1 { transform: rotate(-14deg); opacity: .85; }
+  .b2 { transform: rotate(14deg); opacity: .6; }
+  .b3 { width: 40vmin; margin-left: -20vmin; opacity: .55; }
+  /* P2: 바닥 안개 */
+  #fog {
+    position: absolute; left: -10%; bottom: 4%; width: 120%; height: 30%;
+    background: radial-gradient(ellipse at 50% 60%, rgba(255,240,250,.20), rgba(255,240,250,.06) 48%, transparent 72%);
+    filter: blur(2.4vmin); pointer-events: none;
+  }
 
   /* P1: 주인공 실루엣 (도형) — LED 빛 받은 진보라, 무섭지 않게 */
   #figure {
@@ -195,6 +219,7 @@
   </div>
   <div id="floor">
     <div id="disc"></div>
+    <div id="discGlow"></div>
     <div id="figure" class="away">
       <div class="body"></div>
       <div class="head">
@@ -204,6 +229,12 @@
       </div>
     </div>
   </div>
+  <div id="beams" aria-hidden="true">
+    <span class="beam b1"></span>
+    <span class="beam b2"></span>
+    <span class="beam b3"></span>
+  </div>
+  <div id="fog" aria-hidden="true"></div>
 </div>
 <div id="overlay">
   <div id="msg">탭해서 시작</div>
@@ -230,6 +261,11 @@
   const pulse = document.getElementById('pulse');
   const shout = document.getElementById('shout');
   const figure = document.getElementById('figure');
+  const discGlow = document.getElementById('discGlow');
+  const fog = document.getElementById('fog');
+  const beam1 = document.querySelector('.b1');
+  const beam2 = document.querySelector('.b2');
+  const beam3 = document.querySelector('.b3');
   const overlay = document.getElementById('overlay');
   const msg = document.getElementById('msg');
   const sub = document.getElementById('sub');
@@ -332,9 +368,48 @@
       figure.classList.remove('away');
       figure.classList.add('meet');
     }
-    const onB = (Math.floor(b / HP) % 2) === 1; // 8박마다 팔레트 교체
-    palA.classList.toggle('on', !onB);
-    palB.classList.toggle('on', onB);
+    applyPalette(b);
+  }
+
+  // P2: LED 색은 박마다 90도 회전, 4.0초(9박)에 한 칸 크게 점프
+  const PAL = ['#ffd6e8', '#c3f0e2', '#b9dcff', '#fff2b3'];
+  function applyPalette(b) {
+    const off = b < 8 ? (b % 4) : ((b % 4) + 1) % 4;
+    const cols = [0, 1, 2, 3].map(i => PAL[(off + i) % 4]);
+    const useB = (b % 2) === 1; // 두 레이어를 박마다 교대하며 크로스페이드
+    const show = useB ? palB : palA;
+    const hide = useB ? palA : palB;
+    show.style.setProperty('--c1', cols[0]);
+    show.style.setProperty('--c2', cols[1]);
+    show.style.setProperty('--c3', cols[2]);
+    show.style.setProperty('--c4', cols[3]);
+    show.classList.add('on');
+    hide.classList.remove('on');
+    discGlow.style.setProperty('--c1', cols[0]);
+    discGlow.style.setProperty('--c2', cols[1]);
+    discGlow.style.setProperty('--c3', cols[2]);
+    discGlow.style.setProperty('--c4', cols[3]);
+  }
+
+  // P2: 스포트라이트 스윙(박 위상)·안개 흐름 — 4.0초에 빔이 캐릭터로 모이고 안개 정지
+  let beamA1 = -14, beamA2 = 14, beamA3 = 0;
+  function updateStage(t) {
+    let t1, t2, t3;
+    if (t < MEET_T) {
+      const w = Math.sin((t / BEAT) * Math.PI); // 박마다 좌우로 한 번씩
+      t1 = -14 + 9 * w;
+      t2 = 14 - 9 * w;
+      t3 = 1.5 * w;
+    } else {
+      t1 = -5; t2 = 5; t3 = 0;
+    }
+    beamA1 += (t1 - beamA1) * 0.25;
+    beamA2 += (t2 - beamA2) * 0.25;
+    beamA3 += (t3 - beamA3) * 0.25;
+    beam1.style.transform = 'rotate(' + beamA1.toFixed(2) + 'deg)';
+    beam2.style.transform = 'rotate(' + beamA2.toFixed(2) + 'deg)';
+    beam3.style.transform = 'rotate(' + beamA3.toFixed(2) + 'deg)';
+    fog.style.transform = t < MEET_T ? 'translateX(' + (Math.sin(t * 0.8) * 2.5).toFixed(2) + '%)' : 'translateX(0)';
   }
 
   function frame() {
@@ -356,6 +431,7 @@
       smiled = true;
       figure.classList.add('smile');
     }
+    updateStage(t);
     if (t >= DUR) { finish(); return; } // 종료도 같은 시계 기준
     raf = requestAnimationFrame(frame);
   }
@@ -377,6 +453,8 @@
       cellsBar.classList.remove('gone');
       figure.classList.remove('meet', 'smile', 'hop');
       figure.classList.add('away');
+      beamA1 = -14; beamA2 = 14; beamA3 = 0;
+      fog.style.transform = 'translateX(0)';
       smiled = false;
       lastBeat = -1;
       playing = true;

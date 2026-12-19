@@ -1,5 +1,5 @@
 // 망 먼저, 끊기면 저장해 둔 것. 온라인이면 고친 파일이 바로 보이고, 오프라인이면 마지막으로 받은 것이 뜬다.
-const VERSION = "빅플랜-v8";
+const VERSION = "빅플랜-v9";
 const PRE = "빅플랜-";
 const SHELL = ["./", "index.html", "manifest.webmanifest", "icon.svg"];
 
