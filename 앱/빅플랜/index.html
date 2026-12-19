@@ -45,39 +45,57 @@
     box-shadow: 0 0 80px rgba(255,200,230,.14);
   }
 
-  /* P1: 주인공 실루엣 (도형) */
+  /* P1: 주인공 실루엣 (도형) — LED 빛 받은 진보라, 무섭지 않게 */
   #figure {
     position: absolute; left: 50%; bottom: 4%; width: 32vmin; height: 40vmin;
     transform: translateX(-50%);
+    filter: drop-shadow(0 0 2.4vmin rgba(255,225,240,.22));
   }
   #figure .body {
     position: absolute; left: 50%; bottom: 0; width: 24vmin; height: 27vmin;
     transform: translateX(-50%); transform-origin: 50% 100%;
-    background: #07060f; border-radius: 46% 46% 16% 16% / 62% 62% 14% 14%;
+    background: linear-gradient(180deg, #3d3169 0%, #2a2148 55%, #1a1433 100%);
+    border-radius: 46% 46% 16% 16% / 62% 62% 14% 14%;
     transition: transform .2s ease;
   }
   #figure .head {
     position: absolute; left: 50%; bottom: 25vmin; width: 15vmin; height: 15vmin; margin-left: -7.5vmin;
-    border-radius: 50%; background: #07060f; transform-origin: 50% 88%;
+    border-radius: 50%;
+    background: radial-gradient(circle at 50% 24%, #4a3c7c 0%, #2e2452 52%, #1e1738 100%);
+    transform-origin: 50% 88%;
     transition: transform .16s ease;
   }
   #figure .eye {
-    position: absolute; top: 4.9vmin; width: 2vmin; height: 2vmin; border-radius: 50%;
-    background: #fff; opacity: 0;
+    position: absolute; top: 4.1vmin; width: 3.2vmin; height: 3.2vmin; border-radius: 50%;
+    background: #fff; opacity: 0; overflow: hidden;
     transition: opacity .1s ease, width .18s ease, height .18s ease, border-radius .18s ease;
   }
-  #figure .e1 { left: 2.9vmin; }
-  #figure .e2 { right: 2.9vmin; }
+  #figure .eye::after { /* 파스텔 눈동자 */
+    content: ''; position: absolute; left: 50%; top: 50%; width: 1.7vmin; height: 1.7vmin;
+    margin: -.85vmin 0 0 -.85vmin; border-radius: 50%;
+    background: radial-gradient(circle at 38% 34%, #c9b6ff 0%, #8f76e0 55%, #6b52bd 100%);
+    transition: opacity .1s ease;
+  }
+  #figure .e1 { left: 2.3vmin; }
+  #figure .e2 { right: 2.3vmin; }
+  #figure .cheek {
+    position: absolute; top: 8.4vmin; width: 2.7vmin; height: 1.7vmin; border-radius: 50%;
+    background: rgba(255,140,185,.55); opacity: 0; transition: opacity .2s ease;
+  }
+  #figure .c1 { left: 1.1vmin; }
+  #figure .c2 { right: 1.1vmin; }
   #figure .mouth {
     position: absolute; left: 50%; top: 8.8vmin; width: 5.6vmin; height: 3vmin; margin-left: -2.8vmin;
     border: .7vmin solid #fff; border-top: none; border-radius: 0 0 5.6vmin 5.6vmin;
     opacity: 0; transform: scale(.55); transform-origin: 50% 0;
     transition: opacity .1s ease, transform .18s ease;
   }
-  /* 눈 마주침: 눈이 툭 나타남(정면 응시) */
+  /* 눈 마주침: 동그란 눈이 툭 나타남(정면 응시) */
   #figure.meet .eye { opacity: 1; }
-  /* 씩 웃음: 눈이 초승달(∩)로 접히고 미소 호가 켜짐 */
-  #figure.smile .eye { width: 3.4vmin; height: 1.7vmin; border-radius: 3.4vmin 3.4vmin 0 0; }
+  /* 씩 웃음: 눈이 초승달(∩)로 접히고(눈동자 사라짐), 볼터치·미소 호가 켜짐 */
+  #figure.smile .eye { width: 3.6vmin; height: 1.8vmin; border-radius: 3.6vmin 3.6vmin 0 0; }
+  #figure.smile .eye::after { opacity: 0; }
+  #figure.smile .cheek { opacity: 1; }
   #figure.smile .mouth { opacity: 1; transform: scale(1); }
   /* 딴청: 고개를 옆으로, 몸도 살짝 */
   #figure.away .head { transform: translateX(3.2vmin) rotate(12deg); }
@@ -177,6 +195,7 @@
       <div class="body"></div>
       <div class="head">
         <span class="eye e1"></span><span class="eye e2"></span>
+        <span class="cheek c1"></span><span class="cheek c2"></span>
         <span class="mouth"></span>
       </div>
     </div>
