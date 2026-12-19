@@ -68,7 +68,7 @@
   #figure .eye {
     position: absolute; top: 4.4vmin; width: 4.2vmin; height: 4.2vmin; border-radius: 50%;
     background: #fff; opacity: 0; overflow: hidden;
-    transition: opacity .1s ease, width .18s ease, height .18s ease, border-radius .18s ease, background .12s ease;
+    transition: opacity .1s ease, top .18s ease, width .18s ease, height .18s ease, border-radius .18s ease, background .12s ease;
   }
   #figure .eye::before { /* 동공 */
     content: ''; position: absolute; left: 50%; top: 46%; width: 2.6vmin; height: 2.6vmin;
@@ -97,7 +97,7 @@
   /* 눈 마주침: 동그란 눈이 툭 나타남(정면 응시) */
   #figure.meet .eye { opacity: 1; }
   /* 씩 웃음: 눈이 초승달(∩)로 접히고(눈동자 사라짐), 볼터치·미소 호가 켜짐 */
-  #figure.smile .eye { width: 4.4vmin; height: 2.2vmin; border-radius: 4.4vmin 4.4vmin 0 0; background: #3a2a5e; }
+  #figure.smile .eye { top: 5.9vmin; width: 4.4vmin; height: 1.1vmin; border-radius: 4.4vmin 4.4vmin 0 0; background: #3a2a5e; } /* 실눈 */
   #figure.smile .eye::before, #figure.smile .eye::after { opacity: 0; }
   #figure.smile .cheek { opacity: 1; }
   #figure.smile .mouth { opacity: 1; transform: scale(1); }
