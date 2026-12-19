@@ -25,7 +25,6 @@
     background: linear-gradient(150deg, var(--c1) 0%, var(--c2) 32%, var(--c3) 64%, var(--c4) 100%);
   }
   .pal.on { opacity: 1; }
-  .blob { position: absolute; border-radius: 50%; filter: blur(30px); opacity: .65; mix-blend-mode: screen; }
   #palA { --c1: #ffd6e8; --c2: #c3f0e2; --c3: #b9dcff; --c4: #fff2b3; }
   #palB { --c1: #fff2b3; --c2: #ffd6e8; --c3: #c3f0e2; --c4: #b9dcff; }
   #ledShade {
@@ -40,13 +39,46 @@
     background: radial-gradient(ellipse at 50% 0%, #1c1633 0%, #0c0a16 62%, #07060d 100%);
   }
   #disc {
-    position: absolute; left: 50%; top: 4%; width: 72%; aspect-ratio: 1 / .40;
+    position: absolute; left: 50%; top: 14%; width: 86%; aspect-ratio: 1 / .82;
     transform: translateX(-50%); border-radius: 50%;
-    background: radial-gradient(ellipse at 50% 42%, rgba(255,220,240,.22), rgba(140,110,190,.09) 58%, transparent 76%);
-    box-shadow: 0 0 60px rgba(255,200,230,.10);
+    background: radial-gradient(ellipse at 50% 40%, rgba(255,220,240,.30), rgba(150,120,210,.14) 55%, transparent 78%);
+    box-shadow: 0 0 80px rgba(255,200,230,.14);
   }
 
-  /* 박 펄스·카운터 */
+  /* P1: 주인공 실루엣 (도형) */
+  #figure {
+    position: absolute; left: 50%; bottom: 4%; width: 32vmin; height: 40vmin;
+    transform: translateX(-50%);
+  }
+  #figure .body {
+    position: absolute; left: 50%; bottom: 0; width: 24vmin; height: 27vmin;
+    transform: translateX(-50%); transform-origin: 50% 100%;
+    background: #07060f; border-radius: 46% 46% 16% 16% / 62% 62% 14% 14%;
+    transition: transform .2s ease;
+  }
+  #figure .head {
+    position: absolute; left: 50%; bottom: 25vmin; width: 15vmin; height: 15vmin; margin-left: -7.5vmin;
+    border-radius: 50%; background: #07060f; transform-origin: 50% 88%;
+    transition: transform .16s ease;
+  }
+  /* 딴청: 고개를 옆으로, 몸도 살짝 */
+  #figure.away .head { transform: translateX(3.2vmin) rotate(12deg); }
+  #figure.away .body { transform: translateX(-50%) rotate(-5deg); }
+  /* 눈 마주침: 휙 정면으로 */
+  #figure.meet .head { transform: translateX(0) rotate(0deg); }
+  #figure.meet .body { transform: translateX(-50%) rotate(0deg); }
+  /* 씩 웃음: 갸웃 */
+  #figure.smile .head { transform: translateX(-0.6vmin) rotate(-13deg); transition: transform .28s ease; }
+  #figure.smile .body { transform: translateX(-50%) rotate(2.5deg); transition: transform .28s ease; }
+  /* 딴청: 박마다 통통 */
+  #figure.hop { animation: hop .26s ease-out; }
+  @keyframes hop {
+    0% { transform: translateX(-50%) translateY(0); }
+    45% { transform: translateX(-50%) translateY(-1.4vmin); }
+    100% { transform: translateX(-50%) translateY(0); }
+  }
+
+  /* 박 펄스 */
   #pulse {
     position: absolute; left: 50%; top: 50%; width: 54vmin; height: 54vmin;
     transform: translate(-50%, -50%) scale(.6); border-radius: 50%;
@@ -57,17 +89,37 @@
     0%   { opacity: .9; transform: translate(-50%, -50%) scale(.55); }
     100% { opacity: 0;  transform: translate(-50%, -50%) scale(1.22); }
   }
+
+  /* 박 번호 (작게, 모서리) */
   #count {
-    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-    font-size: 32vmin; font-weight: 900; line-height: 1; color: rgba(255,255,255,.94);
-    text-shadow: 0 0 30px rgba(255,255,255,.4), 0 4px 0 rgba(0,0,0,.16);
+    position: absolute; left: 4%; top: 3%;
+    font-size: 5.5vmin; font-weight: 800; line-height: 1;
+    color: rgba(255,255,255,.82); text-shadow: 0 0 2vmin rgba(0,0,0,.12);
   }
+
+  /* 의성어 한 마디 「짠!」 — 앞부분에만 깔리고 4초에 싹 지워짐 */
+  #shout {
+    position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%);
+    font-size: 26vmin; font-weight: 900; line-height: 1; white-space: nowrap;
+    color: #fff; letter-spacing: -0.02em; pointer-events: none;
+    text-shadow: 0 .5vmin 0 rgba(70,30,100,.22), 0 0 5vmin rgba(255,255,255,.55);
+    transition: opacity .12s ease, transform .12s ease;
+  }
+  #shout.pop { animation: shoutPop .32s ease-out; }
+  @keyframes shoutPop {
+    0%   { transform: translate(-50%, -50%) scale(.84); }
+    55%  { transform: translate(-50%, -50%) scale(1.10); }
+    100% { transform: translate(-50%, -50%) scale(1); }
+  }
+  #shout.gone { opacity: 0; transform: translate(-50%, -50%) scale(.8); }
 
   /* 무음에서도 8박이 읽히는 칸 */
   #cells {
     position: absolute; left: 50%; bottom: 4.5%; transform: translateX(-50%);
     display: flex; gap: 6px; width: 84%; max-width: 320px;
+    transition: opacity .12s ease;
   }
+  #cells.gone { opacity: 0; }
   .cell {
     flex: 1 1 0; height: 2.3vmin; max-height: 12px; border-radius: 99px;
     background: rgba(255,255,255,.24); transition: background .1s;
@@ -93,6 +145,7 @@
     <div id="ledShade"></div>
     <div id="pulse"></div>
     <div id="count"></div>
+    <div id="shout" aria-hidden="true">짠!</div>
     <div id="cells" aria-hidden="true">
       <span class="cell"></span><span class="cell"></span>
       <span class="cell"></span><span class="cell"></span>
@@ -100,11 +153,14 @@
       <span class="cell"></span><span class="cell"></span>
     </div>
   </div>
-  <div id="floor"><div id="disc"></div></div>
+  <div id="floor">
+    <div id="disc"></div>
+    <div id="figure" class="away"><div class="body"></div><div class="head"></div></div>
+  </div>
 </div>
 <div id="overlay">
   <div id="msg">탭해서 시작</div>
-  <div id="sub">8초 · 120 BPM · 16박 · 킥·손뼉</div>
+  <div id="sub">8초 · 딴청 → 눈 마주침 → 씩 웃음</div>
 </div>
 
 <script>
@@ -112,27 +168,33 @@
   'use strict';
 
   const BPM = 120;
-  const BEAT = 60 / BPM;   // 0.5초
-  const STEPS = 16;        // 16박 = 8.0초
-  const DUR = STEPS * BEAT; // 8.0초
-  const HP = 8;            // 8박(2마디)마다 LED 팔레트 교체
+  const BEAT = 60 / BPM;     // 0.5초
+  const STEPS = 16;          // 16박 = 8.0초
+  const DUR = STEPS * BEAT;  // 8.0초
+  const HP = 8;              // 8박(2마디)마다 LED 팔레트 교체
+  const MEET_T = 8 * BEAT;   // 4.0초 — 눈 마주침(글자 싹 지움)
+  const SMILE_T = MEET_T + BEAT / 2; // 4.25초 — 반 박자 뜸 뒤 씩 웃음
 
   const palA = document.getElementById('palA');
   const palB = document.getElementById('palB');
   const cells = Array.from(document.querySelectorAll('.cell'));
+  const cellsBar = document.getElementById('cells');
   const countEl = document.getElementById('count');
   const pulse = document.getElementById('pulse');
+  const shout = document.getElementById('shout');
+  const figure = document.getElementById('figure');
   const overlay = document.getElementById('overlay');
   const msg = document.getElementById('msg');
   const sub = document.getElementById('sub');
 
   let ac = null;
   let startAt = 0;      // Web Audio 시계의 시작 시각
-  let startWall = 0;    // 벽시계 시작 시각 — 오디오가 늠어지면 이 시계로 대신
+  let startWall = 0;    // 벽시계 시작 시각 — 오디오가 멈추면 이 시계로 대신
   let raf = 0;
   let playing = false;
   let lastBeat = -1;
   let lastResumeTry = 0;
+  let smiled = false;
 
   function ensureAudio() {
     if (!ac) {
@@ -199,11 +261,30 @@
 
   function paintBeat(b) {
     const inLoop = b % HP; // 0..7
-    countEl.textContent = String(inLoop + 1);
-    cells.forEach((c, i) => c.classList.toggle('on', i <= inLoop));
-    pulse.classList.remove('go');
-    void pulse.offsetWidth; // 애니메이션 재시작
-    pulse.classList.add('go');
+    if (b < 8) {
+      // 앞 2마디: 딴청 — 「짠!」이 박마다 튀고, 실루엣이 고개를 돌린 채 통통
+      countEl.textContent = String(inLoop + 1);
+      cells.forEach((c, i) => c.classList.toggle('on', i <= inLoop));
+      pulse.classList.remove('go');
+      void pulse.offsetWidth; // 애니메이션 재시작
+      pulse.classList.add('go');
+      shout.classList.remove('pop');
+      void shout.offsetWidth;
+      shout.classList.add('pop');
+      figure.classList.remove('hop');
+      void figure.offsetWidth;
+      figure.classList.add('hop');
+    } else if (b === 8) {
+      // 4.0초: 눈 마주침 — 글자 싹 지우고, 고개 휙 정면, 반 박자 뜸
+      countEl.textContent = '';
+      cells.forEach(c => c.classList.remove('on'));
+      shout.classList.remove('pop');
+      shout.classList.add('gone');
+      cellsBar.classList.add('gone');
+      figure.classList.remove('hop');
+      figure.classList.remove('away');
+      figure.classList.add('meet');
+    }
     const onB = (Math.floor(b / HP) % 2) === 1; // 8박마다 팔레트 교체
     palA.classList.toggle('on', !onB);
     palB.classList.toggle('on', onB);
@@ -219,10 +300,14 @@
     const tAudio = ac.currentTime - startAt;
     const tWall = (performance.now() - startWall) / 1000;
     const t = Math.max(tAudio, tWall); // Web Audio 시계 우선, 소계면 벽시계로라도 진행
-    const b = Math.max(0, Math.floor(t / BEAT));
-    if (b !== lastBeat) {
+    const b = Math.floor(t / BEAT);
+    if (b >= 0 && b !== lastBeat) {
       lastBeat = b;
       paintBeat(Math.min(b, STEPS - 1));
+    }
+    if (!smiled && t >= SMILE_T) { // 4.25초: 반 박자 뜸 뒤 씩 웃음(실루엣 기울임)
+      smiled = true;
+      figure.classList.add('smile');
     }
     if (t >= DUR) { finish(); return; } // 종료도 같은 시계 기준
     raf = requestAnimationFrame(frame);
@@ -241,6 +326,11 @@
       palB.classList.remove('on');
       countEl.textContent = '1';
       cells.forEach(c => c.classList.remove('on'));
+      shout.classList.remove('gone', 'pop');
+      cellsBar.classList.remove('gone');
+      figure.classList.remove('meet', 'smile', 'hop');
+      figure.classList.add('away');
+      smiled = false;
       lastBeat = -1;
       playing = true;
       raf = requestAnimationFrame(frame);
