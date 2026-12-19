@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#07060d">
+<meta name="mobile-web-app-capable" content="yes">
+<title>빅플랜</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; height: 100%; background: #07060d; overflow: hidden;
+    touch-action: manipulation; user-select: none; -webkit-user-select: none;
+    font-family: -apple-system, "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
+  }
+  #stage { position: fixed; inset: 0; display: flex; flex-direction: column; }
+
+  /* LED 스크린: 화면 위 62% */
+  #led { position: relative; flex: 0 0 62%; overflow: hidden; background: #0d0b18; }
+  .pal {
+    position: absolute; inset: -12%; opacity: 0; transition: opacity .35s ease;
+    background: linear-gradient(150deg, var(--c1) 0%, var(--c2) 32%, var(--c3) 64%, var(--c4) 100%);
+  }
+  .pal.on { opacity: 1; }
+  .blob { position: absolute; border-radius: 50%; filter: blur(30px); opacity: .65; mix-blend-mode: screen; }
+  #palA { --c1: #ffd6e8; --c2: #c3f0e2; --c3: #b9dcff; --c4: #fff2b3; }
+  #palB { --c1: #fff2b3; --c2: #ffd6e8; --c3: #c3f0e2; --c4: #b9dcff; }
+  #ledShade {
+    position: absolute; inset: 0;
+    background: linear-gradient(to bottom, rgba(8,6,18,.18), rgba(8,6,18,0) 35%, rgba(8,6,18,.42) 100%);
+    pointer-events: none;
+  }
+
+  /* 무대 바닥: 화면 아래 38% */
+  #floor {
+    position: relative; flex: 1 1 38%;
+    background: radial-gradient(ellipse at 50% 0%, #1c1633 0%, #0c0a16 62%, #07060d 100%);
+  }
+  #disc {
+    position: absolute; left: 50%; top: 4%; width: 72%; aspect-ratio: 1 / .40;
+    transform: translateX(-50%); border-radius: 50%;
+    background: radial-gradient(ellipse at 50% 42%, rgba(255,220,240,.22), rgba(140,110,190,.09) 58%, transparent 76%);
+    box-shadow: 0 0 60px rgba(255,200,230,.10);
+  }
+
+  /* 박 펄스·카운터 */
+  #pulse {
+    position: absolute; left: 50%; top: 50%; width: 54vmin; height: 54vmin;
+    transform: translate(-50%, -50%) scale(.6); border-radius: 50%;
+    border: 2px solid rgba(255,255,255,.55); opacity: 0; pointer-events: none;
+  }
+  #pulse.go { animation: ring .44s ease-out; }
+  @keyframes ring {
+    0%   { opacity: .9; transform: translate(-50%, -50%) scale(.55); }
+    100% { opacity: 0;  transform: translate(-50%, -50%) scale(1.22); }
+  }
+  #count {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    font-size: 32vmin; font-weight: 900; line-height: 1; color: rgba(255,255,255,.94);
+    text-shadow: 0 0 30px rgba(255,255,255,.4), 0 4px 0 rgba(0,0,0,.16);
+  }
+
+  /* 무음에서도 8박이 읽히는 칸 */
+  #cells {
+    position: absolute; left: 50%; bottom: 4.5%; transform: translateX(-50%);
+    display: flex; gap: 6px; width: 84%; max-width: 320px;
+  }
+  .cell {
+    flex: 1 1 0; height: 2.3vmin; max-height: 12px; border-radius: 99px;
+    background: rgba(255,255,255,.24); transition: background .1s;
+  }
+  .cell.on { background: #fff; box-shadow: 0 0 12px rgba(255,255,255,.85); }
+
+  /* 시작·끝 안내 */
+  #overlay {
+    position: absolute; inset: 0; z-index: 5;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: rgba(7,6,13,.72);
+  }
+  #overlay.hide { display: none; }
+  #msg { font-size: 7.4vmin; font-weight: 800; color: #fff; text-align: center; }
+  #sub { margin-top: 2vmin; font-size: 3.4vmin; color: rgba(255,255,255,.72); text-align: center; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="led">
+    <div class="pal on" id="palA"></div>
+    <div class="pal" id="palB"></div>
+    <div id="ledShade"></div>
+    <div id="pulse"></div>
+    <div id="count"></div>
+    <div id="cells" aria-hidden="true">
+      <span class="cell"></span><span class="cell"></span>
+      <span class="cell"></span><span class="cell"></span>
+      <span class="cell"></span><span class="cell"></span>
+      <span class="cell"></span><span class="cell"></span>
+    </div>
+  </div>
+  <div id="floor"><div id="disc"></div></div>
+</div>
+<div id="overlay">
+  <div id="msg">탭해서 시작</div>
+  <div id="sub">8초 · 120 BPM · 16박 · 킥·손뼉</div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const BPM = 120;
+  const BEAT = 60 / BPM;   // 0.5초
+  const STEPS = 16;        // 16박 = 8.0초
+  const DUR = STEPS * BEAT; // 8.0초
+  const HP = 8;            // 8박(2마디)마다 LED 팔레트 교체
+
+  const palA = document.getElementById('palA');
+  const palB = document.getElementById('palB');
+  const cells = Array.from(document.querySelectorAll('.cell'));
+  const countEl = document.getElementById('count');
+  const pulse = document.getElementById('pulse');
+  const overlay = document.getElementById('overlay');
+  const msg = document.getElementById('msg');
+  const sub = document.getElementById('sub');
+
+  let ac = null;
+  let startAt = 0;      // Web Audio 시계의 시작 시각
+  let raf = 0;
+  let playing = false;
+  let lastBeat = -1;
+
+  function ensureAudio() {
+    if (!ac) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      ac = new AC();
+    }
+    if (ac.state === 'suspended') ac.resume();
+  }
+
+  // 킥: 사인 170→48Hz 스윕
+  function kick(t) {
+    const o = ac.createOscillator();
+    const g = ac.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(170, t);
+    o.frequency.exponentialRampToValueAtTime(48, t + 0.11);
+    g.gain.setValueAtTime(0.95, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+    o.connect(g);
+    g.connect(ac.destination);
+    o.start(t);
+    o.stop(t + 0.24);
+  }
+
+  // 손뼉: 짧은 잡음 버스트 두 번(밴드패스 1.7kHz)
+  let noiseBuf = null;
+  function getNoise() {
+    if (noiseBuf) return noiseBuf;
+    const len = Math.floor(ac.sampleRate * 0.12);
+    noiseBuf = ac.createBuffer(1, len, ac.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+    return noiseBuf;
+  }
+  function clap(t) {
+    const buf = getNoise();
+    [0, 0.02].forEach((off, n) => {
+      const src = ac.createBufferSource();
+      src.buffer = buf;
+      const f = ac.createBiquadFilter();
+      f.type = 'bandpass';
+      f.frequency.value = 1700;
+      f.Q.value = 0.9;
+      const g = ac.createGain();
+      const t0 = t + off;
+      g.gain.setValueAtTime(n === 0 ? 0.7 : 0.55, t0);
+      g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.11);
+      src.connect(f);
+      f.connect(g);
+      g.connect(ac.destination);
+      src.start(t0);
+      src.stop(t0 + 0.12);
+    });
+  }
+
+  // 8초치를 Web Audio 시계에 미리 전부 예약
+  function scheduleAll(t0) {
+    for (let b = 0; b < STEPS; b++) {
+      const t = t0 + b * BEAT;
+      kick(t);
+      if (b % 4 === 1 || b % 4 === 3) clap(t);
+    }
+  }
+
+  function paintBeat(b) {
+    const inLoop = b % HP; // 0..7
+    countEl.textContent = String(inLoop + 1);
+    cells.forEach((c, i) => c.classList.toggle('on', i <= inLoop));
+    pulse.classList.remove('go');
+    void pulse.offsetWidth; // 애니메이션 재시작
+    pulse.classList.add('go');
+    const onB = (Math.floor(b / HP) % 2) === 1; // 8박마다 팔레트 교체
+    palA.classList.toggle('on', !onB);
+    palB.classList.toggle('on', onB);
+  }
+
+  function frame() {
+    if (!playing) return;
+    const t = ac.currentTime - startAt;
+    const b = Math.max(0, Math.floor(t / BEAT));
+    if (b !== lastBeat) {
+      lastBeat = b;
+      paintBeat(Math.min(b, STEPS - 1));
+    }
+    if (t >= DUR) { finish(); return; } // 종료도 Web Audio 시계 기준
+    raf = requestAnimationFrame(frame);
+  }
+
+  function start() {
+    if (playing) return;
+    ensureAudio();
+    overlay.classList.add('hide');
+    startAt = ac.currentTime + 0.12;
+    scheduleAll(startAt);
+    palA.classList.add('on');
+    palB.classList.remove('on');
+    countEl.textContent = '1';
+    cells.forEach(c => c.classList.remove('on'));
+    lastBeat = -1;
+    playing = true;
+    raf = requestAnimationFrame(frame);
+  }
+
+  function finish() {
+    playing = false;
+    cancelAnimationFrame(raf);
+    countEl.textContent = '';
+    msg.textContent = '끝!';
+    sub.textContent = '다시 탭하면 처음부터';
+    overlay.classList.remove('hide');
+  }
+
+  document.addEventListener('pointerdown', () => { if (!playing) start(); });
+
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+</script>
+</body>
+</html>
