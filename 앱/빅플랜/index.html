@@ -61,6 +61,24 @@
     border-radius: 50%; background: #07060f; transform-origin: 50% 88%;
     transition: transform .16s ease;
   }
+  #figure .eye {
+    position: absolute; top: 4.9vmin; width: 2vmin; height: 2vmin; border-radius: 50%;
+    background: #fff; opacity: 0;
+    transition: opacity .1s ease, width .18s ease, height .18s ease, border-radius .18s ease;
+  }
+  #figure .e1 { left: 2.9vmin; }
+  #figure .e2 { right: 2.9vmin; }
+  #figure .mouth {
+    position: absolute; left: 50%; top: 8.8vmin; width: 5.6vmin; height: 3vmin; margin-left: -2.8vmin;
+    border: .7vmin solid #fff; border-top: none; border-radius: 0 0 5.6vmin 5.6vmin;
+    opacity: 0; transform: scale(.55); transform-origin: 50% 0;
+    transition: opacity .1s ease, transform .18s ease;
+  }
+  /* 눈 마주침: 눈이 툭 나타남(정면 응시) */
+  #figure.meet .eye { opacity: 1; }
+  /* 씩 웃음: 눈이 초승달(∩)로 접히고 미소 호가 켜짐 */
+  #figure.smile .eye { width: 3.4vmin; height: 1.7vmin; border-radius: 3.4vmin 3.4vmin 0 0; }
+  #figure.smile .mouth { opacity: 1; transform: scale(1); }
   /* 딴청: 고개를 옆으로, 몸도 살짝 */
   #figure.away .head { transform: translateX(3.2vmin) rotate(12deg); }
   #figure.away .body { transform: translateX(-50%) rotate(-5deg); }
@@ -155,7 +173,13 @@
   </div>
   <div id="floor">
     <div id="disc"></div>
-    <div id="figure" class="away"><div class="body"></div><div class="head"></div></div>
+    <div id="figure" class="away">
+      <div class="body"></div>
+      <div class="head">
+        <span class="eye e1"></span><span class="eye e2"></span>
+        <span class="mouth"></span>
+      </div>
+    </div>
   </div>
 </div>
 <div id="overlay">
