@@ -20,13 +20,11 @@
 
   /* LED 스크린: 화면 위 62% */
   #led { position: relative; flex: 0 0 62%; overflow: hidden; background: #0d0b18; }
-  .pal {
-    position: absolute; inset: -12%; opacity: 0; transition: opacity .35s ease;
-    background: linear-gradient(150deg, var(--c1) 0%, var(--c2) 32%, var(--c3) 64%, var(--c4) 100%);
+  /* P5: LED 배경 = NovelAI 수채화(구름·반짝) — 박마다 hue 회전 */
+  #ledBg {
+    position: absolute; inset: -2%; background: url(led_bg.webp) center/cover no-repeat;
+    transition: filter .35s ease; will-change: filter;
   }
-  .pal.on { opacity: 1; }
-  #palA { --c1: #ffd6e8; --c2: #c3f0e2; --c3: #b9dcff; --c4: #fff2b3; }
-  #palB { --c1: #fff2b3; --c2: #ffd6e8; --c3: #c3f0e2; --c4: #b9dcff; }
   /* P4: LED 스캔라인 + 비네트 */
   #led::after {
     content: ''; position: absolute; inset: 0; pointer-events: none;
@@ -273,8 +271,7 @@
 <body>
 <div id="stage">
   <div id="led">
-    <div class="pal on" id="palA"></div>
-    <div class="pal" id="palB"></div>
+    <div id="ledBg"></div>
     <div id="ledShade"></div>
     <div id="pulse"></div>
     <div id="count"></div>
@@ -333,8 +330,7 @@
   const SMILE_T = MEET_T + BEAT / 2; // 4.25초 — 반 박자 뜸 뒤 씩 웃음
   const ZOOM_T = 12 * BEAT; // 6.0초 — 관객 손 클로즈업 컷
 
-  const palA = document.getElementById('palA');
-  const palB = document.getElementById('palB');
+  const ledBg = document.getElementById('ledBg');
   const cells = Array.from(document.querySelectorAll('.cell'));
   const cellsBar = document.getElementById('cells');
   const countEl = document.getElementById('count');
@@ -460,20 +456,12 @@
     applyPalette(b);
   }
 
-  // P2: LED 색은 박마다 90도 회전, 4.0초(9박)에 한 칸 크게 점프
+  // P5: LED 배경(수채화)은 박마다 hue 90도 회전, 4.0초(9박)에 한 칸 크게 점프. 무대 반사는 팔레트 색 회전
   const PAL = ['#ffd6e8', '#c3f0e2', '#b9dcff', '#fff2b3'];
   function applyPalette(b) {
     const off = b < 8 ? (b % 4) : ((b % 4) + 1) % 4;
     const cols = [0, 1, 2, 3].map(i => PAL[(off + i) % 4]);
-    const useB = (b % 2) === 1; // 두 레이어를 박마다 교대하며 크로스페이드
-    const show = useB ? palB : palA;
-    const hide = useB ? palA : palB;
-    show.style.setProperty('--c1', cols[0]);
-    show.style.setProperty('--c2', cols[1]);
-    show.style.setProperty('--c3', cols[2]);
-    show.style.setProperty('--c4', cols[3]);
-    show.classList.add('on');
-    hide.classList.remove('on');
+    ledBg.style.filter = 'hue-rotate(' + (off * 90) + 'deg)';
     discGlow.style.setProperty('--c1', cols[0]);
     discGlow.style.setProperty('--c2', cols[1]);
     discGlow.style.setProperty('--c3', cols[2]);
@@ -540,8 +528,7 @@
       startAt = ac.currentTime + 0.12;
       startWall = performance.now() + 120;
       scheduleAll(startAt);
-      palA.classList.add('on');
-      palB.classList.remove('on');
+      ledBg.style.filter = 'hue-rotate(0deg)';
       countEl.textContent = '1';
       cells.forEach(c => c.classList.remove('on'));
       shout.classList.remove('gone', 'pop');
