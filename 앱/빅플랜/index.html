@@ -128,16 +128,18 @@
 
   let ac = null;
   let startAt = 0;      // Web Audio 시계의 시작 시각
+  let startWall = 0;    // 벽시계 시작 시각 — 오디오가 늠어지면 이 시계로 대신
   let raf = 0;
   let playing = false;
   let lastBeat = -1;
+  let lastResumeTry = 0;
 
   function ensureAudio() {
     if (!ac) {
       const AC = window.AudioContext || window.webkitAudioContext;
       ac = new AC();
     }
-    if (ac.state === 'suspended') ac.resume();
+    if (ac.state !== 'running') { try { ac.resume(); } catch (e) {} }
   }
 
   // 킥: 사인 170→48Hz 스윕
@@ -209,13 +211,20 @@
 
   function frame() {
     if (!playing) return;
-    const t = ac.currentTime - startAt;
+    // 오디오가 잠들어 있으면 깨우기 재시도(0.5초에 한 번)
+    if (ac.state !== 'running') {
+      const w = performance.now();
+      if (w - lastResumeTry > 500) { lastResumeTry = w; try { ac.resume(); } catch (e) {} }
+    }
+    const tAudio = ac.currentTime - startAt;
+    const tWall = (performance.now() - startWall) / 1000;
+    const t = Math.max(tAudio, tWall); // Web Audio 시계 우선, 소계면 벽시계로라도 진행
     const b = Math.max(0, Math.floor(t / BEAT));
     if (b !== lastBeat) {
       lastBeat = b;
       paintBeat(Math.min(b, STEPS - 1));
     }
-    if (t >= DUR) { finish(); return; } // 종료도 Web Audio 시계 기준
+    if (t >= DUR) { finish(); return; } // 종료도 같은 시계 기준
     raf = requestAnimationFrame(frame);
   }
 
@@ -223,15 +232,24 @@
     if (playing) return;
     ensureAudio();
     overlay.classList.add('hide');
-    startAt = ac.currentTime + 0.12;
-    scheduleAll(startAt);
-    palA.classList.add('on');
-    palB.classList.remove('on');
-    countEl.textContent = '1';
-    cells.forEach(c => c.classList.remove('on'));
-    lastBeat = -1;
-    playing = true;
-    raf = requestAnimationFrame(frame);
+    const go = () => {
+      if (playing) return;
+      startAt = ac.currentTime + 0.12;
+      startWall = performance.now() + 120;
+      scheduleAll(startAt);
+      palA.classList.add('on');
+      palB.classList.remove('on');
+      countEl.textContent = '1';
+      cells.forEach(c => c.classList.remove('on'));
+      lastBeat = -1;
+      playing = true;
+      raf = requestAnimationFrame(frame);
+    };
+    if (ac.state === 'running') { go(); return; }
+    let done = false;
+    const once = () => { if (!done) { done = true; go(); } };
+    try { ac.resume().then(once, once); } catch (e) { once(); }
+    setTimeout(once, 350); // resume 응답이 없어도 화면은 진행
   }
 
   function finish() {
