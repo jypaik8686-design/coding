@@ -22,8 +22,8 @@
   #led { position: relative; flex: 0 0 62%; overflow: hidden; background: #0d0b18; }
   /* P5: LED 배경 = NovelAI 수채화(구름·반짝) — 박마다 hue 회전 */
   #ledBg {
-    position: absolute; inset: -2%; background: url(led_bg.webp) center/cover no-repeat;
-    transition: filter .35s ease; will-change: filter;
+    position: absolute; inset: -8%; background: url(led_bg.webp) center/cover no-repeat;
+    transition: filter .35s ease; will-change: filter, transform;
   }
   /* P4: LED 스캔라인 + 비네트 */
   #led::after {
@@ -75,86 +75,91 @@
   }
 
   /* P1: 주인공 실루엣 (도형) — LED 빛 받은 진보라, 무섭지 않게 */
-  #figure {
+  .figure {
     position: absolute; left: 50%; bottom: 4%; width: 32vmin; height: 40vmin;
     transform: translateX(-50%);
     filter: drop-shadow(0 0 1.4vmin rgba(255,255,255,.30)) drop-shadow(0 1.2vmin 2.4vmin rgba(5,3,15,.45));
   }
-  #figure .body {
+  /* P7: 군무 3명 (좌·중앙·우) — 같은 박자에 같은 동작 */
+  #troupe { position: absolute; inset: 0; pointer-events: none; }
+  .figure.side { transform: translateX(-50%) scale(.70); opacity: .92; }
+  .figure.left { left: calc(50% - 29vmin); }
+  .figure.right { left: calc(50% + 29vmin); }
+  .figure .body {
     position: absolute; left: 50%; bottom: 0; width: 24vmin; height: 27vmin;
     transform: translateX(-50%); transform-origin: 50% 100%;
     background: linear-gradient(180deg, #efe2ff 0%, #d4bcf6 55%, #b39ae6 100%);
     border-radius: 46% 46% 16% 16% / 62% 62% 14% 14%;
     transition: transform .2s ease;
   }
-  #figure .head {
+  .figure .head {
     position: absolute; left: 50%; bottom: 25vmin; width: 15vmin; height: 15vmin; margin-left: -7.5vmin;
     border-radius: 50%;
     background: radial-gradient(circle at 50% 26%, #fdf6ff 0%, #ecd9ff 52%, #cdb2f2 100%);
     transform-origin: 50% 88%;
     transition: transform .16s ease;
   }
-  #figure .eye {
+  .figure .eye {
     position: absolute; top: 4.4vmin; width: 4.2vmin; height: 4.2vmin; border-radius: 50%;
     background: #fff; opacity: 0; overflow: hidden;
     transition: opacity .1s ease, top .18s ease, width .18s ease, height .18s ease, border-radius .18s ease, background .12s ease;
   }
-  #figure .eye::before { /* 동공 */
+  .figure .eye::before { /* 동공 */
     content: ''; position: absolute; left: 50%; top: 46%; width: 2.6vmin; height: 2.6vmin;
     margin: -1.3vmin 0 0 -1.3vmin; border-radius: 50%; background: #3a2a5e;
     transition: opacity .1s ease;
   }
-  #figure .eye::after { /* 흰 반짝 하이라이트 (동공 위) */
+  .figure .eye::after { /* 흰 반짝 하이라이트 (동공 위) */
     content: ''; position: absolute; left: 28%; top: 20%; width: .95vmin; height: .95vmin;
     border-radius: 50%; background: #fff;
     transition: opacity .1s ease;
   }
-  #figure .e1 { left: 1.9vmin; }
-  #figure .e2 { right: 1.9vmin; }
-  #figure .cheek {
+  .figure .e1 { left: 1.9vmin; }
+  .figure .e2 { right: 1.9vmin; }
+  .figure .cheek {
     position: absolute; top: 8.4vmin; width: 2.7vmin; height: 1.7vmin; border-radius: 50%;
     background: rgba(255,130,180,.6); opacity: 0; transition: opacity .2s ease;
   }
-  #figure .c1 { left: 1.1vmin; }
-  #figure .c2 { right: 1.1vmin; }
-  #figure .mouth {
+  .figure .c1 { left: 1.1vmin; }
+  .figure .c2 { right: 1.1vmin; }
+  .figure .mouth {
     position: absolute; left: 50%; top: 8.8vmin; width: 5.6vmin; height: 3vmin; margin-left: -2.8vmin;
     border: .7vmin solid #fff; border-top: none; border-radius: 0 0 5.6vmin 5.6vmin;
     opacity: 0; transform: scale(.55); transform-origin: 50% 0;
     transition: opacity .1s ease, transform .18s ease;
   }
   /* 눈 마주침: 동그란 눈이 툭 나타남(정면 응시) */
-  #figure.meet .eye { opacity: 1; }
+  #troupe.meet .figure .eye { opacity: 1; }
   /* 씩 웃음: 눈이 초승달(∩)로 접히고(눈동자 사라짐), 볼터치·미소 호가 켜짐 */
-  #figure.smile .eye { top: 5.9vmin; width: 4.4vmin; height: 1.1vmin; border-radius: 4.4vmin 4.4vmin 0 0; background: #3a2a5e; } /* 실눈 */
-  #figure.smile .eye::before, #figure.smile .eye::after { opacity: 0; }
-  #figure.smile .cheek { opacity: 1; }
-  #figure.smile .mouth { opacity: 1; transform: scale(1); }
+  #troupe.smile .figure .eye { top: 5.9vmin; width: 4.4vmin; height: 1.1vmin; border-radius: 4.4vmin 4.4vmin 0 0; background: #3a2a5e; } /* 실눈 */
+  #troupe.smile .figure .eye::before, #troupe.smile .figure .eye::after { opacity: 0; }
+  #troupe.smile .figure .cheek { opacity: 1; }
+  #troupe.smile .figure .mouth { opacity: 1; transform: scale(1); }
   /* 딴청: 고개를 옆으로, 몸도 살짝 */
-  #figure.away .head { transform: translateX(3.2vmin) rotate(12deg); }
-  #figure.away .body { transform: translateX(-50%) rotate(-5deg); }
+  #troupe.away .figure .head { transform: translateX(3.2vmin) rotate(12deg); }
+  #troupe.away .figure .body { transform: translateX(-50%) rotate(-5deg); }
   /* 눈 마주침: 휙 정면으로 */
-  #figure.meet .head { transform: translateX(0) rotate(0deg); }
-  #figure.meet .body { transform: translateX(-50%) rotate(0deg); }
+  #troupe.meet .figure .head { transform: translateX(0) rotate(0deg); }
+  #troupe.meet .figure .body { transform: translateX(-50%) rotate(0deg); }
   /* 씩 웃음: 갸웃 */
-  #figure.smile .head { transform: translateX(-0.6vmin) rotate(-13deg); transition: transform .28s ease; }
-  #figure.smile .body { transform: translateX(-50%) rotate(2.5deg); transition: transform .28s ease; }
+  #troupe.smile .figure .head { transform: translateX(-0.6vmin) rotate(-13deg); transition: transform .28s ease; }
+  #troupe.smile .figure .body { transform: translateX(-50%) rotate(2.5deg); transition: transform .28s ease; }
   /* P3: 주인공 팔 (어깨에 붙은 둥근 막대) */
-  #figure .arm {
+  .figure .arm {
     position: absolute; bottom: 17vmin; width: 5.4vmin; height: 13vmin; border-radius: 99px;
     background: linear-gradient(180deg, #efe2ff 0%, #c9b0f2 100%);
     transform-origin: 50% 12%; transition: transform .17s ease;
   }
-  #figure .arm.l { left: 50%; margin-left: -15.2vmin; transform: rotate(18deg); }
-  #figure .arm.r { left: 50%; margin-left: 9.8vmin; transform: rotate(-18deg); }
-  #figure.p1up .arm.l { transform: rotate(62deg); }   /* 왼팔 번쩍 */
-  #figure.p2up .arm.r { transform: rotate(-62deg); }  /* 오른팔 번쩍 */
-  #figure.meet .arm.l { transform: rotate(8deg); }
-  #figure.meet .arm.r { transform: rotate(-8deg); }
-  #figure.smile .arm.l { transform: rotate(14deg); }
-  #figure.smile .arm.r { transform: rotate(-58deg); } /* 웃을 때 한 팔 번쩍 */
+  .figure .arm.l { left: 50%; margin-left: -15.2vmin; transform: rotate(18deg); }
+  .figure .arm.r { left: 50%; margin-left: 9.8vmin; transform: rotate(-18deg); }
+  #troupe.p1up .figure .arm.l { transform: rotate(62deg); }   /* 왼팔 번쩍 */
+  #troupe.p2up .figure .arm.r { transform: rotate(-62deg); }  /* 오른팔 번쩍 */
+  #troupe.meet .figure .arm.l { transform: rotate(8deg); }
+  #troupe.meet .figure .arm.r { transform: rotate(-8deg); }
+  #troupe.smile .figure .arm.l { transform: rotate(14deg); }
+  #troupe.smile .figure .arm.r { transform: rotate(-58deg); } /* 웃을 때 한 팔 번쩍 */
   /* 딴청: 박마다 통통 */
-  #figure.hop { animation: hop .26s ease-out; }
+  #troupe.hop .figure { animation: hop .26s ease-out; }
   @keyframes hop {
     0% { transform: translateX(-50%) translateY(0); }
     45% { transform: translateX(-50%) translateY(-1.4vmin); }
@@ -290,15 +295,31 @@
   <div id="floor">
     <div id="disc"></div>
     <div id="discGlow"></div>
-    <div id="figure" class="away">
-      <div class="body"></div>
-      <div class="arm l"></div>
-      <div class="arm r"></div>
-      <div class="head">
-        <span class="eye e1"></span><span class="eye e2"></span>
-        <span class="cheek c1"></span><span class="cheek c2"></span>
-        <span class="mouth"></span>
-      </div>
+    <div id="troupe" class="away">
+      <div class="figure side left"><div class="body"></div>
+        <div class="arm l"></div>
+        <div class="arm r"></div>
+        <div class="head">
+          <span class="eye e1"></span><span class="eye e2"></span>
+          <span class="cheek c1"></span><span class="cheek c2"></span>
+          <span class="mouth"></span>
+        </div></div>
+      <div class="figure main"><div class="body"></div>
+        <div class="arm l"></div>
+        <div class="arm r"></div>
+        <div class="head">
+          <span class="eye e1"></span><span class="eye e2"></span>
+          <span class="cheek c1"></span><span class="cheek c2"></span>
+          <span class="mouth"></span>
+        </div></div>
+      <div class="figure side right"><div class="body"></div>
+        <div class="arm l"></div>
+        <div class="arm r"></div>
+        <div class="head">
+          <span class="eye e1"></span><span class="eye e2"></span>
+          <span class="cheek c1"></span><span class="cheek c2"></span>
+          <span class="mouth"></span>
+        </div></div>
     </div>
   </div>
   <div id="beams" aria-hidden="true">
@@ -336,7 +357,8 @@
   const countEl = document.getElementById('count');
   const pulse = document.getElementById('pulse');
   const shout = document.getElementById('shout');
-  const figure = document.getElementById('figure');
+  const troupe = document.getElementById('troupe');
+  const disc = document.getElementById('disc');
   const discGlow = document.getElementById('discGlow');
   const crowd = document.getElementById('crowd');
   const sparks = document.getElementById('sparks');
@@ -433,12 +455,12 @@
       shout.classList.remove('pop');
       void shout.offsetWidth;
       shout.classList.add('pop');
-      figure.classList.remove('hop');
-      void figure.offsetWidth;
-      figure.classList.add('hop');
+      troupe.classList.remove('hop');
+      void troupe.offsetWidth;
+      troupe.classList.add('hop');
       // P3: 박마다 번갈아 팔 올리기
-      figure.classList.toggle('p1up', inLoop % 2 === 0);
-      figure.classList.toggle('p2up', inLoop % 2 === 1);
+      troupe.classList.toggle('p1up', inLoop % 2 === 0);
+      troupe.classList.toggle('p2up', inLoop % 2 === 1);
     } else if (b === 8) {
       // 4.0초: 눈 마주침 — 글자 싹 지우고, 고개 휙 정면, 반 박자 뜸
       countEl.textContent = '';
@@ -446,10 +468,10 @@
       shout.classList.remove('pop');
       shout.classList.add('gone');
       cellsBar.classList.add('gone');
-      figure.classList.remove('hop');
-      figure.classList.remove('away');
-      figure.classList.add('meet');
-      figure.classList.remove('p1up', 'p2up');
+      troupe.classList.remove('hop');
+      troupe.classList.remove('away');
+      troupe.classList.add('meet');
+      troupe.classList.remove('p1up', 'p2up');
       crowd.classList.add('paused'); // 반 박자 뜸: 관객 손도 멈춤
       sparks.classList.add('paused'); // 반짝도 멈춤
     }
@@ -466,6 +488,15 @@
     discGlow.style.setProperty('--c2', cols[1]);
     discGlow.style.setProperty('--c3', cols[2]);
     discGlow.style.setProperty('--c4', cols[3]);
+  }
+
+  // P7: 엘사처럼 공간이 움직인다 — 8초 동안 배경·무대·파티클이 위로 흐른다
+  function updateSpace(t) {
+    const k = Math.max(0, Math.min(t, DUR)) / DUR; // 0..1
+    ledBg.style.transform = 'translateY(' + (-k * 7).toFixed(2) + '%)';
+    disc.style.transform = 'translateX(-50%) translateY(' + (-k * 1.8).toFixed(2) + 'vmin)';
+    discGlow.style.transform = 'translateX(-50%) translateY(' + (-k * 1.8).toFixed(2) + 'vmin)';
+    sparks.style.transform = 'translateY(' + (-k * 4).toFixed(2) + 'vmin)';
   }
 
   // P2: 스포트라이트 스윙(박 위상)·안개 흐름 — 4.0초에 빔이 캐릭터로 모이고 안개 정지
@@ -487,6 +518,7 @@
     beam2.style.transform = 'rotate(' + beamA2.toFixed(2) + 'deg)';
     beam3.style.transform = 'rotate(' + beamA3.toFixed(2) + 'deg)';
     fog.style.transform = t < MEET_T ? 'translateX(' + (Math.sin(t * 0.8) * 2.5).toFixed(2) + '%)' : 'translateX(0)';
+    updateSpace(t);
   }
 
   function frame() {
@@ -506,7 +538,7 @@
     }
     if (!smiled && t >= SMILE_T) { // 4.25초: 반 박자 뜸 뒤 씩 웃음(실루엣 기울임)
       smiled = true;
-      figure.classList.add('smile');
+      troupe.classList.add('smile');
       crowd.classList.remove('paused');
       sparks.classList.remove('paused');
     }
@@ -533,13 +565,14 @@
       cells.forEach(c => c.classList.remove('on'));
       shout.classList.remove('gone', 'pop');
       cellsBar.classList.remove('gone');
-      figure.classList.remove('meet', 'smile', 'hop', 'p1up', 'p2up');
-      figure.classList.add('away');
+      troupe.classList.remove('meet', 'smile', 'hop', 'p1up', 'p2up');
+      troupe.classList.add('away');
       crowd.classList.remove('zoom', 'paused');
       sparks.classList.remove('paused');
       zoomed = false;
       beamA1 = -14; beamA2 = 14; beamA3 = 0;
       fog.style.transform = 'translateX(0)';
+      updateSpace(0);
       smiled = false;
       lastBeat = -1;
       playing = true;
