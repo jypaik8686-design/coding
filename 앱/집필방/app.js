@@ -13,11 +13,24 @@ let lib = null, prefs = null, B = null, route = { name: "lib" };
 let running = null;          // {ctl, chId, kind}
 let openBody = null;         // 화 화면을 열 때 본문(떠날 때 판 기록용)
 const today = () => new Date().toISOString().slice(0, 10);
+/** 언제: 방금·3분 전·오늘 14:20·어제·12/3 */
+const ago = (t) => {
+  const m = Math.floor((Date.now() - t) / 60000), d = new Date(t), hh = `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5);
+  if (m < 1) return "방금"; if (m < 60) return m + "분 전"; if (days < 1) return "오늘 " + hh; if (days === 1) return "어제 " + hh; if (days < 7) return days + "일 전";
+  return (d.getFullYear() === new Date().getFullYear() ? "" : d.getFullYear() + "/") + `${d.getMonth() + 1}/${d.getDate()}`;
+};
+/* 읽던 곳·쓰던 곳. 책 자료와 따로 둔다(자리만 바뀌었는데 책을 고친 것으로 치지 않게) */
+const LS_POS = "jipilbang.pos.v3";
+let posAll = {}; try { posAll = JSON.parse(localStorage.getItem(LS_POS)) || {}; } catch {}
+const posOf = (id) => posAll[id] || {};
+function setPos(id, v) { posAll[id] = { ...posAll[id], ...v }; try { localStorage.setItem(LS_POS, JSON.stringify(posAll)); } catch {} }
 const hm = (t) => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 
 // ── 작은 도구 ─────────────────────────────────────────────
 let toastT = null;
-function toast(msg, ms = 2600) { const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), ms); }
+/** act = {label, run}: 알림에 단추를 단다 */
+function toast(msg, ms = 2600, act = null) { const t = $("#toast"); t.textContent = msg; if (act) { ms = Math.max(ms, 6000); const b = document.createElement("button"); b.textContent = act.label; b.onclick = () => { t.hidden = true; act.run(); }; t.append(b); } t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), ms); }
 function save() { if (B) B.updated = Date.now(); S.saveLib(lib); }
 function savePrefs() { S.savePrefs(prefs); }
 function download(name, data, type = "text/plain;charset=utf-8") {
@@ -34,7 +47,7 @@ const mindOf = (id) => mindList().find((m) => m.id === id) || null;
 const draftOf = (ch) => (B.drafts[ch.id] ||= { order: "", outline: "", takes: [], on: [], off: [] });
 const bookChars = (b) => b.chapters.reduce((n, c) => n + c.body.length, 0);
 const cfg = (over = {}) => ({ key: G.keyOf(prefs), credit: !!prefs.credit, orKey: prefs.orKey, temp: +prefs.temp, maxTok: +prefs.maxTok, think: prefs.think, thought: !!prefs.thought, sf: prefs.sf, ...over });
-const needKey = (model = prefs.model) => { if (G.hasKey(model, prefs)) return false; toast(`앱 설정에서 ${G.provider(model)} 키를 먼저 넣어 주세요`); return true; };
+const needKey = (model = prefs.model) => { if (G.hasKey(model, prefs)) return false; toast(`앱 설정에서 ${G.provider(model)} 키를 먼저 넣어 주세요`, 6000, { label: "설정 열기", run: () => go("#/set") }); return true; };
 
 // ── 시트(아래에서 올라오는 상자) ───────────────────────────
 const sheet = $("#sheet");
@@ -43,6 +56,7 @@ function openSheet(html, bind) {
   const fresh = document.createElement("div"); fresh.className = "in"; fresh.id = "sheet-in";
   $("#sheet-in").replaceWith(fresh);
   fresh.innerHTML = html;
+  sheet.classList.remove("peek");
   if (!sheet.open) sheet.showModal();
   bind && bind($("#sheet-in"));
   const f = $("#sheet-in [autofocus]"); f && f.focus();
@@ -97,6 +111,8 @@ function parse() {
   return { name: "lib" };
 }
 const go = (h) => { location.hash = h; };
+let lastY = 0;
+addEventListener("scroll", () => { if (parse().name === "ch") lastY = scrollY; }, { passive: true });
 function leaveChapter() {
   if (route.name !== "ch" || !B || openBody === null) return;
   const ch = findCh(route.ch);
@@ -107,16 +123,21 @@ function leaveChapter() {
   openBody = null;
 }
 function render() {
+  if (route.name === "ch") setPos(route.ch, { y: lastY });
   leaveChapter();
   closeSheet();
+  if (watcher) { const w = watcher; watcher = null; w.destroy(); }
   route = parse();
   if (route.book) {
     B = findBook(route.book);
     if (!B) { toast("그 책을 찾지 못했어요"); return go("#/"); }
     if (lib.cur !== B.id) { lib.cur = B.id; save(); }
   } else B = null;
-  document.body.classList.toggle("night", route.name === "read" && !!prefs.night);
-  document.documentElement.style.setProperty("--fs", (route.name === "read" ? prefs.font : Math.max(15, prefs.font - 1)) + "px");
+  applyLook();
+  document.body.classList.remove("bar-off", "ai-open", "typing");
+  const paper = route.name === "ch" || route.name === "read";
+  document.body.classList.toggle("in-ch", route.name === "ch");
+  $("#chbar").hidden = route.name !== "ch"; $("#rprog").hidden = route.name !== "read"; $("#type").hidden = !paper; $("#gear").hidden = paper;
   const tabs = ["chs", "cards", "book", "check"].includes(route.name);
   $("#tabs").hidden = !tabs; document.body.classList.toggle("no-tabs", !tabs);
   if (tabs) $("#tabs").innerHTML = [["chs", "화", ""], ["cards", "설정 카드", "/cards"], ["book", "책 설정", "/book"]]
@@ -132,6 +153,7 @@ function bar(title, back) {
 }
 function more(items) { const m = $("#more"); m.hidden = false; m.onclick = () => menuSheet("더 보기", items()); }
 addEventListener("hashchange", render);
+$("#type").onclick = () => typeSheet();
 
 // ── 서재 ──────────────────────────────────────────────────
 function vLib() {
@@ -140,7 +162,7 @@ function vLib() {
   view.innerHTML = `
     <div class="head"><h2 class="grow">서재</h2><button class="btn primary" id="nb">+ 새 책</button></div>
     ${books.length ? `<ul class="list">${books.map((b) => `<li>
-      <a class="item" href="#/b/${b.id}"><b>${esc(b.title)}</b><small>${b.chapters.length}화 · ${fmt(bookChars(b))}자 · ${hm(b.updated)}</small></a>
+      <a class="item" href="#/b/${b.id}"><b>${esc(b.title)}</b><small>${b.chapters.length}화 · ${fmt(bookChars(b))}자 · ${ago(b.updated)}</small></a>
       <button class="icon" data-bk="${b.id}" aria-label="${esc(b.title)} 더 보기">⋯</button></li>`).join("")}</ul>`
       : `<p class="empty">아직 책이 없어요.<br>새 책을 만들거나, 앱 설정에서 백업을 가져오세요.</p>`}
     ${G.keyOf(prefs) || prefs.orKey ? "" : `<p class="hint" style="margin-top:20px">AI로 쓰려면 <a href="#/set">앱 설정</a>에 Gemini 키나 오픈라우터 키를 넣어 주세요.</p>`}`;
@@ -168,19 +190,23 @@ let reorder = false;
 function vChapters() {
   bar(B.title, "#/");
   const total = bookChars(B);
+  const at = posOf(B.id), wr = findCh(at.write) || B.chapters[B.chapters.length - 1], rd = findCh(at.read);
+  const list = B.chapters.map((c, i) => [c, i]); if (prefs.newest && !reorder) list.reverse();
   view.innerHTML = `
+    ${wr && !reorder ? `<div class="resume"><a class="btn primary" href="#/b/${B.id}/c/${wr.id}"><small>이어서 쓰기</small><span class="cut">${esc(wr.title || "제목 없음")}</span></a>${rd ? `<a class="btn" href="#/b/${B.id}/r/${rd.id}"><small>이어서 읽기</small><span class="cut">${esc(rd.title || "제목 없음")}</span></a>` : ""}</div>` : ""}
     <div class="head"><span class="sum grow">${B.chapters.length}화 · ${fmt(total)}자</span>
-      <button class="btn small" id="ro" aria-pressed="${reorder}">${reorder ? "다 됐어요" : "순서·지우기"}</button>
-      <button class="btn primary" id="nc">+ 새 화</button></div>
+      ${reorder ? `<button class="btn small" id="ro">다 됐어요</button>` : `<button class="btn small" id="ord" aria-label="목록 차례 바꾸기">${prefs.newest ? "최신 화부터" : "1화부터"} ⇅</button>`}
+      <button class="btn small" id="nc">+ 새 화</button></div>
     <input type="search" id="q" placeholder="원고 전체에서 찾기" aria-label="원고 전체에서 찾기">
     <div id="hits"></div>
-    <ul class="list" id="chl" style="margin-top:12px">${B.chapters.map((c, i) => `<li>
-      <a class="item" href="#/b/${B.id}/c/${c.id}"><b>${esc(c.title || "제목 없음")}</b><small>${fmt(c.body.length)}자${c.body.trim() ? "" : " · 빈 화"} · ${hm(c.updated)}</small></a>
+    <ul class="list" id="chl" style="margin-top:12px">${list.map(([c, i]) => `<li>
+      <a class="item" href="#/b/${B.id}/c/${c.id}"><b>${esc(c.title || "제목 없음")}</b><small>${fmt(c.body.length)}자${c.body.trim() ? "" : " · 빈 화"} · ${ago(c.updated)}</small></a>
       ${reorder ? `<button class="icon" data-up="${i}" aria-label="${esc(c.title)} 위로" ${i ? "" : "disabled"}>▲</button><button class="icon" data-dn="${i}" aria-label="${esc(c.title)} 아래로" ${i < B.chapters.length - 1 ? "" : "disabled"}>▼</button><button class="icon" data-del="${i}" aria-label="${esc(c.title)} 지우기" style="color:var(--danger)">✕</button>`
-        : `<a class="icon" href="#/b/${B.id}/r/${c.id}" aria-label="${esc(c.title)} 읽기">📖</a>`}</li>`).join("")}</ul>
+        : `<a class="btn ghost small" href="#/b/${B.id}/r/${c.id}" aria-label="${esc(c.title)} 읽기">읽기</a>`}</li>`).join("")}</ul>
     ${B.chapters.length ? "" : `<p class="empty">첫 화를 만들어 시작하세요.<br>옛 원고가 있으면 ⋯ → 원고 붙여 넣어 화로 나누기.</p>`}`;
   $("#nc").onclick = () => { const c = C.newChapter(C.nextTitle(B), ""); B.chapters.push(c); save(); go(`#/b/${B.id}/c/${c.id}`); };
-  $("#ro").onclick = () => { reorder = !reorder; vChapters(); };
+  if (reorder) $("#ro").onclick = () => { reorder = false; vChapters(); };
+  else $("#ord").onclick = () => { prefs.newest = !prefs.newest; savePrefs(); vChapters(); };
   $$("[data-up]").forEach((x) => x.onclick = () => { const i = +x.dataset.up; [B.chapters[i - 1], B.chapters[i]] = [B.chapters[i], B.chapters[i - 1]]; save(); vChapters(); });
   $$("[data-dn]").forEach((x) => x.onclick = () => { const i = +x.dataset.dn; [B.chapters[i + 1], B.chapters[i]] = [B.chapters[i], B.chapters[i + 1]]; save(); vChapters(); });
   $$("[data-del]").forEach((x) => x.onclick = async () => {
@@ -191,6 +217,7 @@ function vChapters() {
   let qt = null;
   $("#q").oninput = (e) => { clearTimeout(qt); qt = setTimeout(() => showHits(e.target.value), 200); };
   more(() => [
+    { label: "화 순서 바꾸기·지우기", run: () => { reorder = true; vChapters(); } },
     { label: "화 번호 다시 매기기 (1화부터)", run: () => { const n = C.renumber(B); save(); vChapters(); toast(n ? `${n}개 화 제목을 고쳤어요` : "고칠 번호가 없어요"); } },
     { label: "원고 붙여 넣어 화로 나누기", run: pasteImport },
     { label: "찾아 바꾸기 (모든 화)", run: replaceAll },
@@ -246,40 +273,48 @@ function vChapter() {
   const prev = B.chapters[i - 1], next = B.chapters[i + 1];
   view.innerHTML = `
     <input class="ch-title" id="ct" type="text" value="${esc(ch.title)}" aria-label="화 제목" placeholder="화 제목">
-    <div class="meta"><span id="cnt" class="mono"></span><span class="grow"></span>
-      ${prev ? `<a class="btn ghost small" href="#/b/${B.id}/c/${prev.id}">‹ ${esc(prev.title)}</a>` : ""}
-      ${next ? `<a class="btn ghost small" href="#/b/${B.id}/c/${next.id}">${esc(next.title)} ›</a>` : ""}</div>
-    <textarea class="body-ed" id="body" aria-label="본문" placeholder="여기에 쓰거나, 아래 AI 칸에서 이 화를 쓰게 하세요.">${esc(ch.body)}</textarea>
+    <div class="meta"><span id="cnt" class="mono"></span><span class="goal" id="goal" hidden><i></i></span></div>
+    <textarea class="body-ed" id="body" aria-label="본문" placeholder="여기에 쓰거나, 아래 「AI로 쓰기」를 누르세요.">${esc(ch.body)}</textarea>
     <button class="btn primary seltool" id="seltool" hidden>고른 부분 다시 쓰기</button>
     <div id="sugg"></div>
-    <details class="ai" id="ai" ${prefs.aiOpen === false ? "" : "open"}>
-      <summary>AI로 쓰기 <span class="badge ${G.hasKey(prefs.model, prefs) ? "on" : ""}">${esc(G.modelName(prefs.model))}</span></summary>
+    <section class="ai" id="ai" aria-label="AI로 쓰기">
+      <div class="ai-h"><h2 class="grow">AI로 쓰기</h2><button class="icon" id="ai-x" aria-label="AI 칸 닫기">✕</button></div>
       <label class="f" for="order">이번 화에 바라는 것 <span class="hint">(비워도 돼요)</span></label>
       <textarea id="order" rows="3" placeholder="예: 이강이 청운각 시험에서 떨어진다. 마지막은 사형의 웃음.">${esc(d.order)}</textarea>
-      <div class="opts">
+      <details class="fold"><summary><span class="cut" id="osum"></span></summary><div class="opts">
         <select id="o-style" aria-label="문체"><option value="">문체: 책 설정대로</option>${styles().map((s) => `<option value="${s.id}" ${d.styleId === s.id ? "selected" : ""}>문체: ${esc(s.name)}</option>`).join("")}<option value="-" ${d.styleId === "-" ? "selected" : ""}>문체: 안 씀</option></select>
         <select id="o-mind" aria-label="생각하는 법"><option value="off">생각하는 법: 안 씀</option>${mindList().map((m) => `<option value="${m.id}" ${prefs.mind === m.id ? "selected" : ""}>생각: ${esc(m.name)}</option>`).join("")}</select>
         <select id="o-takes" aria-label="한 번에 받을 판 수">${[1, 2, 3].map((n) => `<option value="${n}" ${+prefs.takes === n ? "selected" : ""}>${n}판 받기</option>`).join("")}</select>
         <select id="o-model" aria-label="모델">${G.modelList().map((m) => `<option value="${m.id}" ${prefs.model === m.id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select>
-      </div>
+      </div></details>
       <div class="chips" id="cardchips" aria-label="이번에 보낼 설정 카드"></div>
       <div id="outbox"></div>
       <div class="go" id="go"></div>
       <p class="prog" id="prog" role="status" aria-live="polite"></p>
       <div id="takes"></div>
-    </details>`;
+    </section>`;
+  setPos(B.id, { write: ch.id });
   const body = $("#body"), ct = $("#ct");
-  const fit = () => { body.style.height = "auto"; body.style.height = Math.max(body.scrollHeight + 4, innerHeight * 0.46) + "px"; };
-  const cnt = () => { $("#cnt").textContent = `${fmt(ch.body.length)}자 (공백 빼고 ${fmt(C.noSpace(ch.body))})` + (B.target ? ` · 목표 ${fmt(B.target)}` : ""); };
-  fit(); cnt();
-  body.oninput = () => { ch.body = body.value; ch.updated = Date.now(); cnt(); fit(); save(); paintCards(); };
+  const cnt = () => {
+    const r = B.target ? ch.body.length / B.target : 0;
+    $("#cnt").textContent = `${fmt(ch.body.length)}자 (공백 빼고 ${fmt(C.noSpace(ch.body))})` + (B.target ? ` · 목표의 ${Math.round(r * 100)}%` : "");
+    $("#goal").hidden = !B.target; $("#goal i").style.width = Math.min(100, r * 100) + "%";
+  };
+  let ct0 = null; const cards = () => { clearTimeout(ct0); ct0 = setTimeout(paintCards, 400); }; // 칠 때마다 원고를 훑지 않게 모아서
+  fitBody(); cnt();
+  body.oninput = () => { ch.body = body.value; ch.updated = Date.now(); cnt(); fitBody(); save(); cards(); };
   ct.oninput = () => { ch.title = ct.value; ch.updated = Date.now(); save(); };
-  $("#order").oninput = (e) => { d.order = e.target.value; save(); paintCards(); };
-  $("#o-style").onchange = (e) => { d.styleId = e.target.value; save(); };
-  $("#o-mind").onchange = (e) => { prefs.mind = e.target.value; savePrefs(); };
-  $("#o-takes").onchange = (e) => { prefs.takes = +e.target.value; savePrefs(); };
-  $("#o-model").onchange = (e) => { prefs.model = e.target.value; savePrefs(); $(".ai .badge").textContent = G.modelName(prefs.model); };
-  $("#ai").ontoggle = () => { prefs.aiOpen = $("#ai").open; savePrefs(); };
+  $("#order").oninput = (e) => { d.order = e.target.value; save(); cards(); };
+  $("#o-style").onchange = (e) => { d.styleId = e.target.value; save(); osum(); };
+  $("#o-mind").onchange = (e) => { prefs.mind = e.target.value; savePrefs(); osum(); };
+  $("#o-takes").onchange = (e) => { prefs.takes = +e.target.value; savePrefs(); osum(); };
+  $("#o-model").onchange = (e) => { prefs.model = e.target.value; savePrefs(); osum(); };
+  const osum = () => { const s = d.styleId === "-" ? null : styleOf(d.styleId || B.styleId), m = prefs.mind === "off" ? null : mindOf(prefs.mind); $("#osum").textContent = [G.modelName(prefs.model), s ? s.name : "문체 안 씀", ...(m ? [m.name] : []), (prefs.takes || 1) + "판"].join(" · "); };
+  osum();
+  $("#ai-x").onclick = () => openAi(false);
+  $("#order").onkeydown = (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); runWrite("write"); } };
+  body.addEventListener("focus", () => { if (matchMedia("(pointer: coarse)").matches) { document.body.classList.add("typing"); paintBar(); } });
+  body.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== $("#body")) { document.body.classList.remove("typing"); paintBar(); } }, 120));
   // 고른 부분 다시 쓰기 단추
   const selCheck = () => { const on = document.activeElement === body && body.selectionEnd - body.selectionStart >= 2; $("#seltool").hidden = !on; };
   ["select", "keyup", "pointerup", "touchend"].forEach((ev) => body.addEventListener(ev, () => setTimeout(selCheck, 0)));
@@ -287,11 +322,13 @@ function vChapter() {
   body.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== $("#seltool")) $("#seltool").hidden = true; }, 150));
   $("#seltool").onpointerdown = (e) => e.preventDefault();
   $("#seltool").onclick = () => rewriteSheet(ch, body.selectionStart, body.selectionEnd);
-  if (pendingSel) { const [a, b] = pendingSel; pendingSel = null; body.focus(); body.setSelectionRange(a, b); const lh = parseFloat(getComputedStyle(body).lineHeight) || 30; scrollTo(0, body.offsetTop + (body.value.slice(0, a).split("\n").length - 3) * lh); }
+  if (pendingSel) { const [a, b] = pendingSel; pendingSel = null; body.focus(); body.setSelectionRange(a, b); seeAt(a); lastY = scrollY; }
+  else { lastY = posOf(ch.id).y || 0; scrollTo(0, lastY); }
+  if (matchMedia(WIDE).matches && prefs.aiOpen !== false) openAi(true);
   more(() => [
     { label: `판 기록 (${ch.vers.length})`, run: () => versionsSheet(ch) },
     { label: "지금 판 남기기", run: () => { C.snapshot(ch, "직접 남김"); save(); toast("지금 본문을 판 기록에 남겼어요"); } },
-    { label: "읽기 화면으로", run: () => go(`#/b/${B.id}/r/${ch.id}`) },
+    { label: "앱 설정", run: () => go("#/set") },
     { label: "다음 화 만들기", run: () => { const c = C.newChapter(C.nextTitle(B), ""); B.chapters.splice(i + 1, 0, c); save(); go(`#/b/${B.id}/c/${c.id}`); } },
     { label: "이 화 지우기", danger: true, run: async () => {
       if (!(await confirmSheet(`「${ch.title}」를 지울까요?`, "되돌릴 수 없어요.", "지우기", true))) return;
@@ -299,6 +336,70 @@ function vChapter() {
     } },
   ]);
   paintCards(); paintOutline(); paintGo(); paintTakes(); paintSugg();
+}
+// ── 화 화면 아래 줄과 AI 칸 ─────────────────────────────────
+const WIDE = "(min-width: 1080px)"; // 이보다 넓으면 AI 칸을 본문 옆에 세워 둔다
+let watcher = null;
+function fitBody() {
+  const b = $("#body"); if (!b || CSS.supports("field-sizing", "content")) return;
+  const y = scrollY; b.style.height = "auto"; b.style.height = b.scrollHeight + 4 + "px"; scrollTo(0, y);
+}
+function openAi(on) {
+  const wide = matchMedia(WIDE).matches;
+  document.body.classList.toggle("ai-open", on);
+  if (wide) { prefs.aiOpen = on; savePrefs(); }
+  const ch = curCh(); if (on && ch && draftOf(ch).takes.length) seeTakes();
+  if (watcher) { const w = watcher; watcher = null; w.destroy(); }
+  if (on && !wide && "CloseWatcher" in window) { try { watcher = new CloseWatcher(); watcher.onclose = () => { watcher = null; openAi(false); }; } catch {} } // 폰 뒤로 가기로 닫힌다
+  paintBar();
+}
+addEventListener("keydown", (e) => { if (e.key === "Escape" && route.name === "ch" && !sheet.open && document.body.classList.contains("ai-open")) openAi(false); });
+// 키보드가 화면을 줄이지 않고 덮는 기기(아이폰)에서 아래 줄을 키보드 위로 올린다
+if (window.visualViewport) { const vv = visualViewport, f = () => document.documentElement.style.setProperty("--kb", (vv.scale > 1.01 ? 0 : Math.max(0, innerHeight - vv.height - vv.offsetTop)) + "px"); vv.addEventListener("resize", f); vv.addEventListener("scroll", f); }
+/** AI 칸을 받은 글이 맨 위에 오게 굴린다(지시·옵션은 위로 올라간다) */
+function seeTakes() { const a = $("#ai"), p = $("#prog"); if (a && p) a.scrollTop += p.getBoundingClientRect().top - a.getBoundingClientRect().top - 56; }
+const gotChars = (d) => d.takes.reduce((n, t) => n + (t.state === "run" ? t.text.length : 0), 0);
+function paintBar() {
+  const ch = curCh(), box = $("#chbar"), body = $("#body"); if (!ch || !box || !body) return;
+  if (document.body.classList.contains("typing")) {
+    if (box.dataset.m === "sym") return;
+    box.dataset.m = "sym"; box.className = "chbar sym";
+    box.innerHTML = [["“”", "큰따옴표"], ["‘’", "작은따옴표"], ["…", "말줄임표"], ["―", "줄표"]].map(([s, n]) => `<button data-s="${s}" aria-label="${n}">${s}</button>`).join("") + `<button data-u aria-label="방금 친 것 되돌리기">↶</button><button data-done>완료</button>`;
+    box.onpointerdown = (e) => e.preventDefault(); // 키보드가 안 내려가게
+    box.onmousedown = (e) => e.preventDefault();
+    box.onclick = (e) => {
+      const b = e.target.closest("button"); if (!b) return;
+      if ("done" in b.dataset) return $("#body").blur();
+      if ("u" in b.dataset) return document.execCommand("undo");
+      const ed = $("#body"), s = b.dataset.s, a = ed.selectionStart, sel = ed.value.slice(a, ed.selectionEnd);
+      document.execCommand("insertText", false, s.length === 2 ? s[0] + sel + s[1] : s);
+      if (s.length === 2 && !sel) ed.setSelectionRange(a + 1, a + 1);
+    };
+    return;
+  }
+  const i = B.chapters.indexOf(ch), prev = B.chapters[i - 1], next = B.chapters[i + 1], d = draftOf(ch), mine = running && running.chId === ch.id;
+  const label = mine ? (gotChars(d) ? `쓰는 중 ${fmt(gotChars(d))}자` : "쓰는 중…") : document.body.classList.contains("ai-open") ? (matchMedia(WIDE).matches ? "AI 칸 닫기" : "본문 보기") : d.takes.length ? `받은 글 ${d.takes.length}개` : "AI로 쓰기";
+  box.dataset.m = "nav"; box.className = "chbar"; box.onpointerdown = box.onmousedown = box.onclick = null;
+  box.innerHTML = `${prev ? `<a href="#/b/${B.id}/c/${prev.id}" aria-label="이전 화: ${esc(prev.title)}">‹ 이전</a>` : `<span></span>`}
+    <a href="#/b/${B.id}/r/${ch.id}">읽기</a><button class="btn ${document.body.classList.contains("ai-open") && !mine ? "" : "primary"}" id="ai-o" aria-expanded="${document.body.classList.contains("ai-open")}">${label}</button>
+    ${next ? `<a href="#/b/${B.id}/c/${next.id}" aria-label="다음 화: ${esc(next.title)}">다음 ›</a>` : `<button id="nx">+ 새 화</button>`}`;
+  $("#ai-o").onclick = () => openAi(!document.body.classList.contains("ai-open"));
+  if (!next) $("#nx").onclick = () => { const c = C.newChapter(C.nextTitle(B), ""); B.chapters.push(c); save(); go(`#/b/${B.id}/c/${c.id}`); };
+}
+/** 본문을 바꾼 뒤 화면에 옮기고, 한 번에 되돌릴 단추를 띄운다 */
+function bodyChanged(ch, before, msg, at, undo) {
+  const bk = B, show = () => { const b = $("#body"); if (b && route.ch === ch.id) { b.value = ch.body; b.dispatchEvent(new Event("input")); } };
+  show();
+  if (at !== undefined) seeAt(at);
+  toast(msg, 7000, { label: "되돌리기", run: () => { if (!bk.chapters.includes(ch)) return; C.snapshot(ch, "되돌리기 전"); ch.body = before; ch.updated = Date.now(); if (route.ch === ch.id) openBody = before; undo && undo(); save(); show(); toast("되돌렸어요"); } });
+}
+/** 본문의 at번째 글자가 보이게 굴린다(같은 폭의 거울에 재서) */
+function seeAt(at) {
+  const b = $("#body"); if (!b) return;
+  const m = document.createElement("div"), s = document.createElement("span"), cs = getComputedStyle(b);
+  m.style.cssText = `position:absolute;visibility:hidden;white-space:pre-wrap;box-sizing:border-box;width:${b.offsetWidth}px;font:${cs.font};line-height:${cs.lineHeight};padding:${cs.padding};word-break:${cs.wordBreak};overflow-wrap:${cs.overflowWrap}`;
+  m.textContent = b.value.slice(0, at); s.textContent = "|"; m.append(s); document.body.append(m);
+  const y = s.offsetTop; m.remove(); scrollTo(0, Math.max(0, b.offsetTop + y - barH() - 60));
 }
 function curCh() { return route.name === "ch" ? findCh(route.ch) : null; }
 function scanText(ch) {
@@ -339,6 +440,7 @@ function paintOutline() {
   $("#ol-x").onclick = () => { d.outline = ""; save(); paintOutline(); };
 }
 function paintGo() {
+  paintBar();
   const ch = curCh(), box = $("#go"); if (!ch || !box) return;
   if (running && running.chId !== ch.id) {
     const other = findCh(running.chId);
@@ -380,8 +482,8 @@ function paintTakes() {
       ${t.thought ? `<details><summary>생각 요약 보기</summary><pre></pre></details>` : ""}
       ${t.state === "run" ? "" : `<footer>
         ${t.text ? (t.mode === "continue" || ch.body.trim() ? `<button class="btn small primary" data-a="append">끝에 붙이기</button>` : `<button class="btn small primary" data-a="replace">본문에 넣기</button>`) : ""}
-        ${t.text && t.mode !== "continue" && ch.body.trim() ? `<button class="btn small" data-a="replace">본문을 이걸로 바꾸기</button>` : ""}
-        ${t.text ? `<button class="btn small" data-a="more">이어서 더 받기</button>` : ""}
+        ${t.text && t.mode !== "continue" && ch.body.trim() ? `<button class="btn small" data-a="replace">바꾸기</button>` : ""}
+        ${t.text ? `<button class="btn small" data-a="more">더 받기</button>` : ""}
         <button class="btn small ghost" data-a="drop">버리기</button></footer>`}
     </article>`).join("");
   d.takes.forEach((t) => { const el = $(`[data-take="${t.id}"]`, box); $(".txt", el).textContent = t.text; const pre = $("pre", el); if (pre) pre.textContent = t.thought; });
@@ -390,23 +492,24 @@ function paintTakes() {
 function paintTake(t) {
   const el = $(`[data-take="${t.id}"]`); if (!el) return;
   const txt = $(".txt", el); txt.textContent = t.text;
-  if (t.state === "run") txt.scrollTop = txt.scrollHeight;
+  const o = $("#ai-o"), ch = curCh(); if (o && ch && t.state === "run") o.textContent = `쓰는 중 ${fmt(gotChars(draftOf(ch)))}자`;
   $("header .mono", el).textContent = fmt(t.text.length) + "자";
 }
 const joinText = (a, b) => (a.trim() ? a.replace(/\s+$/, "") + "\n\n" + b.replace(/^\s+/, "") : b.trim());
 function takeAct(ch, t, a) {
   if (!t) return;
   const d = draftOf(ch);
-  if (a === "drop") { d.takes = d.takes.filter((x) => x !== t); save(); return paintTakes(); }
+  if (a === "drop") { const k = d.takes.indexOf(t); d.takes = d.takes.filter((x) => x !== t); save(); paintTakes(); paintBar(); return toast("버렸어요", 5000, { label: "되돌리기", run: () => { d.takes.splice(k, 0, t); save(); paintTakes(); paintBar(); } }); }
   if (a === "more") return runMore(ch, t);
+  const before = ch.body, kept = d.takes, at = a !== "replace" && before.trim() ? before.replace(/\s+$/, "").length + 2 : 0;
   C.snapshot(ch, a === "replace" ? "AI 글로 바꾸기 전" : "AI 글 붙이기 전");
   ch.body = a === "replace" ? t.text.trim() : joinText(ch.body, t.text);
   ch.updated = Date.now(); openBody = ch.body;
   const added = t.text;
   d.takes = []; C.pruneVersions(B); save();
-  $("#body").value = ch.body; $("#body").dispatchEvent(new Event("input"));
+  if (!matchMedia(WIDE).matches) openAi(false);
   paintTakes(); paintGo();
-  toast(a === "replace" ? "본문을 바꿨어요. ⋯ → 판 기록에서 되돌릴 수 있어요" : "본문 끝에 붙였어요");
+  bodyChanged(ch, before, a === "replace" ? "본문을 바꿨어요" : "본문 끝에 붙였어요", at, () => { d.takes = kept; paintTakes(); paintGo(); });
   if (prefs.suggest && G.hasKey(prefs.helper, prefs) && added.length > 300) suggestCards(ch, added);
 }
 async function suggestCards(ch, text) {
@@ -465,7 +568,7 @@ async function runWrite(mode) {
     const n = Math.max(1, Math.min(3, +prefs.takes || 1));
     const ts = Array.from({ length: n }, () => ({ id: C.uid(), mode, model: prefs.model, text: "", thought: "", note: "", state: "run", at: Date.now() }));
     d.takes = [...ts, ...d.takes.filter((t) => t.state !== "run")].slice(0, 6);
-    paintTakes();
+    paintTakes(); seeTakes();
     const p0 = C.buildWrite({ ...writeArgs(ch, d, mode), send: sendOpt(false) });
     setProg(`${n > 1 ? n + "판 " : ""}쓰는 중 · ${p0.note} · 카드 ${p0.cards.length}장`);
     await Promise.all(ts.map((t) => runOne(ch, d, t, mode, {}, running.ctl)));
@@ -474,7 +577,7 @@ async function runWrite(mode) {
     setProg("멈췄어요: " + friendlyErr(e));
   } finally {
     running = null; save();
-    if (route.name === "ch" && route.ch === ch.id) { paintGo(); paintTakes(); }
+    if (route.name === "ch" && route.ch === ch.id) { paintGo(); paintTakes(); if (!document.body.classList.contains("ai-open")) toast($("#prog").textContent, 6000, { label: "보기", run: () => openAi(true) }); }
   }
 }
 function friendlyErr(e) {
@@ -581,10 +684,9 @@ function rewriteSheet(ch, start, end) {
       if (act === "stop") { ctl && ctl.abort(); return; }
       if (act === "ok") {
         if (ch.body.slice(start, end) !== sel) { toast("그사이 본문이 바뀌어서 넣지 못했어요"); return closeSheet(); }
-        C.snapshot(ch, "부분 다시 쓰기 전");
+        const before = ch.body; C.snapshot(ch, "부분 다시 쓰기 전");
         ch.body = ch.body.slice(0, start) + C.keepEdges(sel, result) + ch.body.slice(end); ch.updated = Date.now(); openBody = ch.body; save(); closeSheet();
-        const b = $("#body"); if (b) { b.value = ch.body; b.dispatchEvent(new Event("input")); }
-        return toast("바꿨어요. ⋯ → 판 기록에서 되돌릴 수 있어요");
+        return bodyChanged(ch, before, "바꿨어요");
       }
       if (act === "go") {
         const q = C.buildRewrite({ book: B, chapter: ch, start, end, how: $("#rw-how", r).value, style: styleOf(B.styleId) });
@@ -640,19 +742,76 @@ function vRead() {
   const ch = findCh(route.ch); if (!ch) return go(`#/b/${B.id}`);
   const i = B.chapters.indexOf(ch), prev = B.chapters[i - 1], next = B.chapters[i + 1];
   bar(ch.title || B.title, `#/b/${B.id}`);
-  view.innerHTML = `<article class="reader"><h2>${esc(ch.title)}</h2><div id="rt"></div></article>
-    <div class="pager">${prev ? `<a class="btn" href="#/b/${B.id}/r/${prev.id}">‹ ${esc(prev.title)}</a>` : "<span></span>"}${next ? `<a class="btn" href="#/b/${B.id}/r/${next.id}">${esc(next.title)} ›</a>` : `<a class="btn" href="#/b/${B.id}">목록으로</a>`}</div>`;
-  $("#rt").textContent = ch.body.trim() || "(빈 화)";
-  const pos = B.readPos && B.readPos.ch === ch.id ? B.readPos.y : 0;
-  requestAnimationFrame(() => scrollTo(0, pos));
-  let st = null;
-  onscroll = () => { if (route.name !== "read") { onscroll = null; return; } clearTimeout(st); st = setTimeout(() => { B.readPos = { ch: ch.id, y: scrollY }; save(); }, 500); };
+  view.innerHTML = `<article class="reader"><h2>${esc(ch.title)}</h2><p class="rmeta">${fmt(ch.body.length)}자 · 약 ${Math.max(1, Math.round(C.noSpace(ch.body) / 500))}분</p><div id="rt">${readHtml(ch.body) || "<p>(빈 화)</p>"}</div></article>
+    <div class="pager">${prev ? `<a class="btn" href="#/b/${B.id}/r/${prev.id}">‹ 이전 화</a>` : `<a class="btn" href="#/b/${B.id}">목록</a>`}${next ? `<a class="btn primary" href="#/b/${B.id}/r/${next.id}"><span class="cut">${esc(next.title)}</span> ›</a>` : `<a class="btn" href="#/b/${B.id}">목록으로</a>`}</div>
+    <div class="row-btns" style="justify-content:center;margin-top:12px"><a class="btn ghost" href="#/b/${B.id}/c/${ch.id}">이 화 고치기</a></div>`;
+  setPos(B.id, { read: ch.id });
+  const ps = $$("#rt p"), at = posOf(ch.id).p;
+  const old = at === undefined && B.readPos && B.readPos.ch === ch.id ? B.readPos.y : 0;
+  requestAnimationFrame(() => { if (at && ps[at]) toPara(ps[at]); else scrollTo(0, old); });
+  let st = null, last = 0;
+  const onS = () => {
+    if (route.name !== "read" || route.ch !== ch.id) return removeEventListener("scroll", onS);
+    const y = Math.max(0, scrollY), max = document.documentElement.scrollHeight - innerHeight;
+    $("#rprog").style.transform = `scaleX(${max > 0 ? Math.min(1, y / max) : 1})`;
+    if (Math.abs(y - last) > 8) { document.body.classList.toggle("bar-off", y > last && y > 120); last = y; }
+    clearTimeout(st); st = setTimeout(() => { if (route.name === "read" && route.ch === ch.id) setPos(ch.id, { p: topPara() }); }, 300);
+  };
+  $("#rprog").style.transform = "scaleX(0)";
+  addEventListener("scroll", onS, { passive: true });
   more(() => [
-    { label: "글자 크게", run: () => { prefs.font = Math.min(28, prefs.font + 1); savePrefs(); render(); } },
-    { label: "글자 작게", run: () => { prefs.font = Math.max(13, prefs.font - 1); savePrefs(); render(); } },
-    { label: prefs.night ? "밤 화면 끄기" : "밤 화면 켜기", run: () => { prefs.night = !prefs.night; savePrefs(); render(); } },
     { label: "이 화 고치기", run: () => go(`#/b/${B.id}/c/${ch.id}`) },
+    { label: "글자와 화면", run: typeSheet },
+    { label: "앱 설정", run: () => go("#/set") },
   ]);
+}
+/** 원고 → 문단. 빈 줄은 문단 사이로, 빈 줄 둘 이상은 장면 사이로 보인다(원고는 안 바꾼다) */
+function readHtml(t) {
+  let blank = 0, out = "";
+  for (const l of t.trim().split(/\r?\n/)) {
+    if (!l.trim()) { blank++; continue; }
+    const star = /^\s*([*＊#─―—-]\s*){3,}$/.test(l);
+    out += `<p${star ? ' class="scene"' : blank > 1 ? ' class="far"' : ""}>${esc(l.trim())}</p>`; blank = 0;
+  }
+  return out;
+}
+const barH = () => $(".bar").offsetHeight;
+const topPara = () => Math.max(0, $$("#rt p").findIndex((p) => p.getBoundingClientRect().bottom > barH() + 8));
+const toPara = (p) => scrollTo(0, p.getBoundingClientRect().top + scrollY - barH() - 12);
+
+// ── 글자와 화면 ───────────────────────────────────────────
+const THEMES = [["auto", "기기대로"], ["white", "흰색"], ["paper", "종이"], ["night", "밤"]];
+function applyLook() {
+  const h = document.documentElement, t = prefs.theme || "auto";
+  if (t === "auto") h.removeAttribute("data-theme"); else h.dataset.theme = t;
+  h.style.setProperty("--fs", prefs.font + "px"); h.style.setProperty("--lh", prefs.lh); h.style.setProperty("--gap", prefs.gap + "em");
+  h.dataset.face = prefs.face;
+  // 갤럭시 등에는 한글 명조가 없어 받아 온다. 못 받으면 기기 글꼴로 보인다
+  if (prefs.face === "serif" && !$("#wf")) { const l = document.createElement("link"); l.id = "wf"; l.rel = "stylesheet"; l.href = "https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400&display=swap"; document.head.append(l); }
+  const c = getComputedStyle(h).getPropertyValue("--bg").trim(); $$("meta[name=theme-color]").forEach((m) => (m.content = c));
+}
+function typeSheet() {
+  const F = {
+    font: ["글자 크기", () => prefs.font, (d) => (prefs.font = Math.max(14, Math.min(30, prefs.font + d)))],
+    lh: ["줄 간격", () => Math.round(prefs.lh * 100) + "%", (d) => (prefs.lh = Math.max(1.4, Math.min(2.4, +(prefs.lh + d * 0.1).toFixed(1))))],
+    gap: ["문단 간격", () => Math.round(prefs.gap * 100) + "%", (d) => (prefs.gap = Math.max(0, Math.min(2.1, +(prefs.gap + d * 0.3).toFixed(1))))],
+  };
+  const step = ([id, [name, get]]) => `<div class="step"><span>${name}</span><button class="btn" data-s="${id}" data-d="-1" aria-label="${name} 줄이기">−</button><output id="v-${id}">${get()}</output><button class="btn" data-s="${id}" data-d="1" aria-label="${name} 늘리기">+</button></div>`;
+  const seg = (k, list, v) => `<div class="seg" role="group">${list.map(([a, b]) => `<button data-k="${k}" data-v="${a}" aria-pressed="${v === a}">${b}</button>`).join("")}</div>`;
+  openSheet(`<h2 id="sheet-h">글자와 화면</h2>${Object.entries(F).filter(([k]) => k !== "gap" || route.name === "read").map(step).join("")}
+    <h3>글꼴</h3>${seg("face", [["serif", "명조"], ["sans", "고딕"]], prefs.face)}
+    <h3>바탕</h3>${seg("theme", THEMES, prefs.theme || "auto")}
+    <div class="foot"><button class="btn" data-x="no">다 됐어요</button></div>`, (r) => {
+    r.addEventListener("click", (e) => {
+      if (e.target.closest("[data-x]")) return closeSheet();
+      const s = e.target.closest("[data-s]"), k = e.target.closest("[data-k]"); if (!s && !k) return;
+      const p = route.name === "read" ? $$("#rt p")[topPara()] : null; // 보던 문단을 붙잡아 둔다
+      if (s) { F[s.dataset.s][2](+s.dataset.d); $("#v-" + s.dataset.s, r).textContent = F[s.dataset.s][1](); }
+      else { prefs[k.dataset.k] = k.dataset.v; $$(`[data-k="${k.dataset.k}"]`, r).forEach((b) => b.setAttribute("aria-pressed", b === k)); }
+      applyLook(); savePrefs(); fitBody(); if (p) toPara(p);
+    });
+  });
+  sheet.classList.add("peek");
 }
 
 // ── 설정 카드 ─────────────────────────────────────────────
@@ -819,7 +978,8 @@ function vSet() {
   const opt = (list, v) => list.map(([a, b]) => `<option value="${a}" ${String(v) === String(a) ? "selected" : ""}>${b}</option>`).join("");
   const mopts = (v) => G.modelList().map((m) => `<option value="${m.id}" ${v === m.id ? "selected" : ""}>${esc(m.name)} (${esc(m.id)})</option>`).join("");
   view.innerHTML = `
-    <h3 style="margin-top:0">Gemini 키</h3>
+    <div class="row-btns"><button class="btn" id="look">글자와 화면 바꾸기</button></div>
+    <h3>Gemini 키</h3>
     <label class="f" for="gway">어느 돈으로 쓸까요</label><select id="gway">${opt([["", "AI Studio 키"], ["1", "구글 크레딧 (Vertex)"]], prefs.credit ? "1" : "")}</select>
     ${prefs.credit ? `<input type="password" id="ckey" value="${esc(prefs.ckey)}" placeholder="크레딧 키 붙여 넣기" autocomplete="off" aria-label="구글 크레딧 키" style="margin-top:8px">
     <p class="hint">구글 클라우드 크레딧에서 빠져요. ${G.CREDIT_END}부터는 카드로 청구되지 않게 앱이 멈춰요. AI Studio 키는 지우지 않고 남겨 둬요.</p>` : `
@@ -842,6 +1002,7 @@ function vSet() {
       <div><label class="f" for="tmp">온도 (0~2)</label><input type="number" id="tmp" min="0" max="2" step="0.05" value="${prefs.temp}"></div></div>
     <label class="f" for="mt">한 번에 받을 최대 토큰</label><input type="number" id="mt" min="1024" step="1024" value="${prefs.maxTok}">
     <label class="check"><input type="checkbox" id="th" ${prefs.thought ? "checked" : ""}> 생각 요약도 받아 보기</label>
+    <details class="grp"><summary>앞 화 보내기·막혔을 때·생각하는 법</summary>
     <h3>앞 화를 보내는 법</h3>
     <select id="snd" aria-label="앞 화를 보내는 법">${opt([["all", "전부 보내기 (같은 앞부분은 캐시로 싸져요)"], ["recap", "옛 화는 요약, 최근 몇 화만 원문"], ["tail", "끝부분만 보내기"]], prefs.send)}</select>
     <div class="two"><div><label class="f" for="kp">원문으로 보낼 최근 화 수</label><input type="number" id="kp" min="1" max="20" value="${prefs.keep}"></div>
@@ -855,6 +1016,7 @@ function vSet() {
     <p class="hint">본문을 쓰기 전에 AI가 어떤 순서로 생각할지 정해요. 화 화면에서 골라 써요.</p>
     <ul class="list" style="margin-top:8px">${mindList().map((m) => `<li><button class="item" data-m="${m.id}"><b>${esc(m.name)}</b><small>${esc(m.rules.replace(/\s+/g, " ").slice(0, 60))}</small></button></li>`).join("")}</ul>
     <div class="row-btns" style="margin-top:8px"><button class="btn small" id="nm">+ 내 방식</button></div>
+    </details>
     <h3>서재 백업</h3>
     <div class="row-btns"><button class="btn" id="ex">서재 내보내기</button><button class="btn" id="im">백업 가져오기</button><input type="file" id="imf" accept=".json,application/json" hidden></div>
     <p class="hint">옛 집필방 백업(서재 내보내기, 한 권 백업)도 가져올 수 있어요.</p>
@@ -862,6 +1024,7 @@ function vSet() {
     <p class="hint">처음 열 때 옛 집필방의 책을 옮겨 왔어요. 옛 자료는 지우지 않았어요. 옛 화면에서 더 쓴 게 있으면 "다시 가져오기"로 책을 더해요.</p>
     <p class="hint" style="margin-top:24px">집필방 v3 · 저장: ${storeInfo}</p>`;
   const bind = (id, k, f = (v) => v) => { $("#" + id).onchange = (e) => { prefs[k] = f(e.target.type === "checkbox" ? e.target.checked : e.target.value); savePrefs(); }; };
+  $("#look").onclick = typeSheet;
   $("#gway").onchange = (e) => { prefs.credit = !!e.target.value; savePrefs(); vSet(); $("#gway").focus(); };
   if (prefs.credit) $("#ckey").oninput = (e) => { prefs.ckey = C.cleanKey(e.target.value); savePrefs(); };
   else $("#key").oninput = (e) => { prefs.key = C.cleanKey(e.target.value); savePrefs(); };
@@ -961,7 +1124,7 @@ function orChanged() {
 // ── 시작 ──────────────────────────────────────────────────
 let storeInfo = "";
 async function boot() {
-  prefs = S.loadPrefs();
+  prefs = S.loadPrefs(); if (!prefs.theme) prefs.theme = prefs.night ? "night" : "auto";
   if (Array.isArray(prefs.models) && prefs.models.length) G.setModels(prefs.models);
   G.setORModels(prefs.orModels);
   const got = await S.loadLib();

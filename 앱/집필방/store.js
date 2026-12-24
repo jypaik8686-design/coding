@@ -39,7 +39,7 @@ export const DEFAULT_PREFS = {
   v: 3, key: "", credit: false, ckey: "", orKey: "", orModels: [], save: false, model: "gemini-4-carbon", helper: "gemini-3.8-flash",
   think: "auto", temp: 0.9, maxTok: 32768, sf: ["OFF", "OFF", "OFF", "OFF"],
   send: "all", keep: 3, tail: 60000, auto: true, takes: 1, thought: false, suggest: true,
-  mind: "off", mindEdits: {}, myMinds: [], target: 0, font: 18, night: false,
+  mind: "off", mindEdits: {}, myMinds: [], target: 0, font: 18, night: false, theme: "", lh: 1.8, gap: 0.9, face: "serif", newest: false,
 };
 /** 옛 설정(v2, 또는 v1 안에 들어 있던 prefs) → 새 설정 */
 export function prefsFromOld(p) {
