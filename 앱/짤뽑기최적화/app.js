@@ -70,7 +70,7 @@ const OLD_NEG = "lowres, bad anatomy, bad hands, extra digits, jpeg artifacts, s
 const SHAPE = () => ({
   settings: {
     token: "", model: "nai-diffusion-5-full", customModel: "", size: "세로", steps: 28, scale: 5, quality: true,
-    aiKey: "", aiModel: "gemini-4-argon", aiCustom: "", qualityText: "", argon1: 1, // 2026-11-28 사용자: 비서 처음 값을 아르곤으로
+    aiKey: "", aiWay: "studio", creditKey: "", aiModel: "gemini-4-argon", aiCustom: "", qualityText: "", argon1: 1, // 2026-11-28 사용자: 비서 처음 값을 아르곤으로
     sampler: "k_euler_ancestral", noise: "karras", cfgRescale: 0, variety: false, customW: 832, customH: 1216, refMode: "vibe",
     baseOn: true, baseStr: 0.3, // 기본 바이브 쓰기·강도 (2026-11-27)
     bgOn: false, // 배경 깔기. 끄면 배경 칸 대신 simple background (2026-11-27)
@@ -560,16 +560,17 @@ async function lookOnce(list, force = false) {
   list = list.filter((r) => r.ai !== false && !r.encOnly && r.full && (force || needsMemo(r)));
   if (!list.length) return;
   if (memoJob) return toast("앞선 메모 만들기가 끝난 뒤 다시 누르기");
-  if (!s.aiKey.trim() || !model) { memoErr = "제미니 키가 없어 메모를 못 만듦. 설정(오른쪽 위 톱니바퀴)에서 키를 넣은 뒤 ‘메모 없는 그림 보여 주기’를 누르기."; return softRender(); }
+  if (creditStop(s)) { memoErr = creditStop(s); return softRender(); }
+  if (!aiKeyOf(s) || !model) { memoErr = "제미니 키가 없어 메모를 못 만듦. 설정(오른쪽 위 톱니바퀴)에서 키를 넣은 뒤 ‘메모 없는 그림 보여 주기’를 누르기."; return softRender(); }
   memoErr = "";
   memoJob = { ctl: new AbortController(), done: 0, total: list.length };
   softRender();
   try {
     for (const r of list) {
       const data = await shrinkJpeg(r.full, 1024);
-      const res = await fetch(`${GEMINI}${encodeURIComponent(model)}:generateContent`, {
+      const res = await fetch(`${geminiUrl(s, model)}:generateContent`, {
         method: "POST", signal: memoJob.ctl.signal,
-        headers: { "Content-Type": "application/json", "x-goog-api-key": s.aiKey.trim() },
+        headers: { "Content-Type": "application/json", "x-goog-api-key": aiKeyOf(s) },
         body: JSON.stringify({ systemInstruction: { parts: [{ text: MEMO_SYS }] }, contents: [{ role: "user", parts: [{ inline_data: { mime_type: "image/jpeg", data } }, { text: r.meta?.prompt ? `프롬프트: ${cut(r.meta.prompt, 1500)}` : "프롬프트 없음" }] }], generationConfig: { temperature: 0.2 }, safetySettings: SAFETY }),
       });
       if (!res.ok) throw new Error(await geminiFail(res));
@@ -709,7 +710,7 @@ async function addRefs(files, carry = null) { // carry: { memo } — 비서가 �
   }
   if (dup.length) toast(`이미 서랍에 있는 그림 ${dup.length}장은 다시 안 넣음 (${cut(dup.join(", "), 60)})`);
   render();
-  if (added.length && store.data.settings.autoMemo === true && store.data.settings.aiKey.trim()) lookOnce(added); // 새 그림만, 한 번
+  if (added.length && store.data.settings.autoMemo === true && aiKeyOf(store.data.settings)) lookOnce(added); // 새 그림만, 한 번
   return { added: added.length, dup: dup.length };
 }
 
@@ -1464,6 +1465,12 @@ async function shareImage(blob, rec) {
 // 폰에서 구글 서버(generativelanguage.googleapis.com)로 직접 부른다. 키는 이 폰에만 있다.
 // 사전 요청에서 이 서버가 브라우저 호출을 허용하는 것은 확인했다 (2026-11-18, curl OPTIONS).
 const GEMINI = "https://generativelanguage.googleapis.com/v1beta/models/";
+// 구글 클라우드 크레딧으로 부르는 길(Vertex). 보내는 꼴은 같고 주소와 키만 다르다. 크레딧이 끝나는 날부터는 카드로 청구될 수 있어 막는다.
+const CREDIT_API = "https://aiplatform.googleapis.com/v1/publishers/google/models/", CREDIT_END = "2027-02-15";
+const aiKeyOf = (s) => (s.aiWay === "credit" ? s.creditKey : s.aiKey).trim();
+const creditOver = () => new Date() >= new Date(`${CREDIT_END}T00:00:00`);
+const creditStop = (s) => (s.aiWay === "credit" && creditOver() ? `구글 크레딧 기간이 끝남(${CREDIT_END}). 카드로 청구되지 않게 멈춤. 설정(오른쪽 위 톱니바퀴)에서 AI Studio 키로 바꾸기.` : "");
+const geminiUrl = (s, model) => (s.aiWay === "credit" ? CREDIT_API + encodeURIComponent(model === "gemini-flash-latest" ? "gemini-3.8-flash" : model) : GEMINI + encodeURIComponent(model)); // Vertex에는 flash-latest 이름이 없다(2026-12-25 404)
 const CHAT_MAX = 40;
 const RARE = 1000; // 단부루 게시물 수가 이보다 적은 태그는 NovelAI가 잘 못 알아듣는다 (art/태그사전/README.md)
 let tags = null;        // tags.json: { ko: {한국어: [태그…]}, n: {태그: 게시물 수} }
@@ -1666,7 +1673,7 @@ function histText(m, last, full) {
 async function geminiFail(res) {
   let said = "";
   try { said = (JSON.parse(await res.text()).error?.message ?? "").slice(0, 200); } catch { /* 본문 없음 */ }
-  const hint = res.status === 400 && /api key/i.test(said) ? "키가 틀림. 설정(오른쪽 위 톱니바퀴)에서 다시 넣기."
+  const hint = (res.status === 400 || res.status === 401) && /api key/i.test(said) ? "키가 틀림. 설정(오른쪽 위 톱니바퀴)에서 다시 넣기."
     : res.status === 403 ? "키 권한이 없거나 막힘."
     : res.status === 404 ? "모델 이름이 없음. 설정(오른쪽 위 톱니바퀴)에서 모델 고르기."
     : res.status === 429 ? "한도 초과. 잠시 뒤 직접 다시 보내기."
@@ -1680,7 +1687,8 @@ async function ask(text, opts = {}) {
   const d = store.data, s = d.settings;
   askErr = "";
   const model = (s.aiModel === "custom" ? s.aiCustom : s.aiModel).trim().replace(/^models\//, "");
-  if (!s.aiKey.trim()) { askErr = "제미니 키가 없음. 설정(오른쪽 위 톱니바퀴)에서 넣기."; return render(); }
+  if (creditStop(s)) { askErr = creditStop(s); return render(); }
+  if (!aiKeyOf(s)) { askErr = "제미니 키가 없음. 설정(오른쪽 위 톱니바퀴)에서 넣기."; return render(); }
   if (!model) { askErr = "제미니 모델 이름이 비어 있음. 설정(오른쪽 위 톱니바퀴)에서 고르기."; return render(); }
   if (steer && !opts.steer) dropSteer(false); // 멈춘 추론을 두고 새로 물으면 답 없이 남은 질문은 뗀다
   const fw = FRAMEWORKS[s.thinkFw] ? s.thinkFw : null;
@@ -1739,9 +1747,9 @@ async function ask(text, opts = {}) {
     // 사고 조종이 켜져 있으면 지시문 끝에 읽기 규칙과 사고 방식을 붙인다 (고정 글이라 캐시는 그대로 걸린다).
     const sys = fw ? `${staticPersona()}\n\n${THINK_RULE}\n${FRAMEWORKS[fw].sys}` : staticPersona();
     const post = (generationConfig, stream = false) => {
-      return fetch(`${GEMINI}${encodeURIComponent(model)}:${stream ? "streamGenerateContent?alt=sse" : "generateContent"}`, {
+      return fetch(`${geminiUrl(s, model)}:${stream ? "streamGenerateContent?alt=sse" : "generateContent"}`, {
         method: "POST", signal: asking.signal,
-        headers: { "Content-Type": "application/json", "x-goog-api-key": s.aiKey.trim() },
+        headers: { "Content-Type": "application/json", "x-goog-api-key": aiKeyOf(s) },
         // 태그 검색 결과를 돌려주는 질문에만 구글 검색을 켠다: 앱이 단부루에 못 닿아도 제미니가 단부루 위키를 직접 찾는다 (2026-11-27 확인: silver_hair → grey_hair·white_hair)
         body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig, safetySettings: SAFETY, ...(opts.searched ? { tools: [{ google_search: {} }] } : {}) }),
       });
@@ -2286,7 +2294,7 @@ function aiInner() {
   // 답은 그림 바로 아래(qReply)에만 보인다. 이 칸은 입력칸·칩·그림 붙이기만 (2026-11-28). 전체 대화는 ‘비서’ 탭.
   const shown = [];
   const body = `
-    ${s.aiKey.trim() ? "" : `<p class="notice">제미니 키가 아직 없음. <a href="#/set">설정(오른쪽 위 톱니바퀴)</a>에서 넣어야 대답함.</p>`}
+    ${aiKeyOf(s) ? "" : `<p class="notice">제미니 키가 아직 없음. <a href="#/set">설정(오른쪽 위 톱니바퀴)</a>에서 넣어야 대답함.</p>`}
     ${quickChips()}
     ${shown.length ? `<div class="chat">${shown.map((i) => msgHtml(chat[i], i)).join("")}${asking ? waitHtml(`<div class="msg ai dim">생각 중…</div>`) : ""}</div>` : (asking ? waitHtml(`<div class="msg ai dim">생각 중…</div>`) : "")}
     ${askErr ? `<p class="error" role="alert">${esc(askErr)}</p>` : ""}
@@ -2974,9 +2982,9 @@ function quickAsk() {
   if (ui.open.ai) return "";
   const { settings: s } = store.data;
   return `<div class="qask">
-      <input id="qask" type="text" enterkeyhint="send" autocomplete="off" placeholder="${s.aiKey.trim() ? "비서에게: 예) 앉게, 배경은 밤거리" : "⚙ 설정에서 제미니 키를 넣어 주세요"}" value="${esc(askDraft)}" aria-label="비서에게 부탁">
+      <input id="qask" type="text" enterkeyhint="send" autocomplete="off" placeholder="${aiKeyOf(s) ? "비서에게: 예) 앉게, 배경은 밤거리" : "⚙ 설정에서 제미니 키를 넣어 주세요"}" value="${esc(askDraft)}" aria-label="비서에게 부탁">
       ${asking ? `<button type="button" class="ghost" id="stopAsk">취소</button>` : `<button type="button" id="qsend">보내기</button>`}
-      ${s.aiKey.trim() ? fwChips() : ""}
+      ${aiKeyOf(s) ? fwChips() : ""}
     </div>`;
 }
 // 그림 바로 아래: 입력칸 → 비서 답(마지막 하나) → 보관·버림 같은 버튼 (2026-11-28 사용자: 채팅창을 그림 바로 아래, 그다음 프롬프트, 그다음 버튼).
@@ -3249,7 +3257,7 @@ const SCREENS = {
     const { settings: s, chat } = store.data;
     const bubbles = chat.map((m, i) => msgHtml(m, i)).join("");
     return `
-      ${s.aiKey.trim() ? "" : `<p class="notice">제미니 키가 아직 없음. <a href="#/set">설정(오른쪽 위 톱니바퀴)</a>에서 넣어야 대답함.</p>`}
+      ${aiKeyOf(s) ? "" : `<p class="notice">제미니 키가 아직 없음. <a href="#/set">설정(오른쪽 위 톱니바퀴)</a>에서 넣어야 대답함.</p>`}
       ${chat.length ? "" : `<p class="empty">그리고 싶은 장면을 말로 던지면<br>NovelAI 태그 프롬프트로 바꿔 줌.<br><small>예: 금발 정장 입은 중국식 미인, 로우앵글로 내려다보는 오만한 느낌</small><br><small>자세·그림체·설정 추천과 그림 고치기는 ‘뽑기’ 탭 AI 도우미에서도 됨.</small></p>`}
       <div class="chat">${bubbles}${asking ? waitHtml(`<div class="msg ai dim">생각 중…</div>`) : steerBox()}</div>
       ${askErr ? `<p class="error" role="alert">${esc(askErr)}</p>` : ""}
@@ -3343,7 +3351,7 @@ const SCREENS = {
   set() {
     // 2026-11-22: 연결·가져오기·데이터를 옛 ‘화풍·작가’ 탭에서 떼어 설정 화면으로. 제목 줄 오른쪽 톱니바퀴로 들어온다.
     const { settings: s, log } = store.data;
-    const hasTok = !!s.token.trim(), hasKey = !!s.aiKey.trim();
+    const hasTok = !!s.token.trim(), hasKey = !!aiKeyOf(s);
     const keptN = log.filter((r) => r.verdict === "keep").length;
     return `
       <h2>연결</h2>
@@ -3359,10 +3367,17 @@ const SCREENS = {
         </select>
         ${s.model === "custom" ? `<input id="customModel" type="text" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="nai-diffusion-…" value="${esc(s.customModel)}">` : ""}
         <p class="hint">참고 그림·인물별 프롬프트는 V4 이상, 정밀 참조는 V4.5 Full만. 스텝·샘플러는 뽑기 탭 ‘생성 설정’.</p>
-        <label for="aiKey">제미니 API 키 <span class="hint">비서용</span></label>
+        <label for="aiWay">제미니를 쓰는 돈 <span class="hint">비서용</span></label>
+        <select id="aiWay">
+          <option value="studio" ${s.aiWay === "credit" ? "" : "selected"}>AI Studio 키</option>
+          <option value="credit" ${s.aiWay === "credit" ? "selected" : ""}>구글 크레딧 (Vertex)</option>
+        </select>
+        ${s.aiWay === "credit" ? `<label for="creditKey">구글 크레딧 키</label>
+        <input id="creditKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="크레딧 키 붙여 넣기" value="${esc(s.creditKey)}">
+        <p class="hint">구글 클라우드 크레딧에서 빠짐. ${CREDIT_END}부터는 카드로 청구되지 않게 앱이 멈춤. 이 폰에만 저장되고 구글로만 나감. 비서에게 보낸 말과 화풍·작가가 구글로 감. 그림 뽑기는 그대로 NovelAI.</p>` : `<label for="aiKey">제미니 API 키</label>
         <input id="aiKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"
           placeholder="AIza…" value="${esc(s.aiKey)}">
-        <p class="hint">aistudio.google.com에서 발급. 이 폰에만 저장되고 구글로만 나감. 비서에게 보낸 말과 화풍·작가가 구글로 감.</p>
+        <p class="hint">aistudio.google.com에서 발급. 이 폰에만 저장되고 구글로만 나감. 비서에게 보낸 말과 화풍·작가가 구글로 감.</p>`}
         <label for="aiModel">비서 모델</label>
         <select id="aiModel">
           ${MODEL_CHOICES.map((m) => `<option value="${m}" ${s.aiModel === m ? "selected" : ""}>${m}</option>`).join("")}
@@ -4316,15 +4331,17 @@ function wire(name, arg, seq) {
     }));
   }
   if (name === "set") {
-    const conn = () => { const c = $("connLine"); if (c) c.textContent = `NovelAI ${d.settings.token.trim() ? "✓ 토큰 있음" : "✗ 토큰 없음"} · 제미니 ${d.settings.aiKey.trim() ? "✓ 키 있음" : "✗ 키 없음"}`; }; // S1
+    const conn = () => { const c = $("connLine"); if (c) c.textContent = `NovelAI ${d.settings.token.trim() ? "✓ 토큰 있음" : "✗ 토큰 없음"} · 제미니 ${aiKeyOf(d.settings) ? "✓ 키 있음" : "✗ 키 없음"}`; }; // S1
     on("token", "input", (e) => { d.settings.token = e.target.value.trim(); store.persist(); conn(); });
     on("model", "change", (e) => { d.settings.model = e.target.value; store.save(); });
     on("customModel", "input", (e) => { d.settings.customModel = e.target.value.trim(); store.persist(); });
     on("aiKey", "input", (e) => { d.settings.aiKey = e.target.value.trim(); store.persist(); conn(); });
+    on("aiWay", "change", (e) => { d.settings.aiWay = e.target.value; store.save(); });
+    on("creditKey", "input", (e) => { d.settings.creditKey = e.target.value.trim(); store.persist(); conn(); });
     on("aiModel", "change", (e) => { d.settings.aiModel = e.target.value; store.save(); });
     on("aiCustom", "input", (e) => { d.settings.aiCustom = e.target.value.trim(); store.persist(); });
     on("export", "click", () => {
-      const out = { ...d, settings: { ...d.settings, token: "", aiKey: "" } };
+      const out = { ...d, settings: { ...d.settings, token: "", aiKey: "", creditKey: "" } };
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], { type: "application/json" }));
       a.download = "jjalbbopgi.json";

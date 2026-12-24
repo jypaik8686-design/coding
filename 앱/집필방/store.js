@@ -36,7 +36,7 @@ function put(k, v) {
 const lsJSON = (k) => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch { return null; } };
 
 export const DEFAULT_PREFS = {
-  v: 3, key: "", orKey: "", orModels: [], save: false, model: "gemini-4-carbon", helper: "gemini-3.8-flash",
+  v: 3, key: "", credit: false, ckey: "", orKey: "", orModels: [], save: false, model: "gemini-4-carbon", helper: "gemini-3.8-flash",
   think: "auto", temp: 0.9, maxTok: 32768, sf: ["OFF", "OFF", "OFF", "OFF"],
   send: "all", keep: 3, tail: 60000, auto: true, takes: 1, thought: false, suggest: true,
   mind: "off", mindEdits: {}, myMinds: [], target: 0, font: 18, night: false,
@@ -68,12 +68,12 @@ export function prefsFromOld(p) {
 }
 export function loadPrefs() {
   const p3 = lsJSON(LS_PREFS);
-  if (p3 && p3.v === 3) { const o = { ...DEFAULT_PREFS, ...p3 }; o.key = cleanKey(o.key); o.orKey = cleanKey(o.orKey); return o; }
+  if (p3 && p3.v === 3) { const o = { ...DEFAULT_PREFS, ...p3 }; o.key = cleanKey(o.key); o.ckey = cleanKey(o.ckey); o.orKey = cleanKey(o.orKey); return o; }
   const p2 = lsJSON("jipilbang.prefs.v2") || ((lsJSON("jipilbang.v1") || {}).prefs);
   return prefsFromOld(p2);
 }
 export function savePrefs(p) {
-  const out = { ...p }; if (!out.save) { out.key = ""; out.orKey = ""; }
+  const out = { ...p }; if (!out.save) { out.key = ""; out.ckey = ""; out.orKey = ""; }
   try { localStorage.setItem(LS_PREFS, JSON.stringify(out)); } catch {}
 }
 
@@ -129,7 +129,7 @@ export function addBooks(lib, got) {
   return got.books.length;
 }
 export function exportLib(lib, prefs) {
-  const p = { ...prefs }; if (!p.save) { p.key = ""; p.orKey = ""; }
+  const p = { ...prefs }; if (!p.save) { p.key = ""; p.ckey = ""; p.orKey = ""; }
   return JSON.stringify({ kind: "jipilbang-lib", v: 3, at: new Date().toISOString(), lib, prefs: p });
 }
 /** 옛 집필방 자료를 다시 읽는다(앱 설정의 "다시 가져오기") */

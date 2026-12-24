@@ -1,6 +1,18 @@
 // 집필방 v3 — Gemini API 부르기. 키는 x-goog-api-key 머리글로만 보낸다(주소에 안 붙인다).
 import { checkKey } from "./core.js";
 export const API = "https://generativelanguage.googleapis.com/v1beta/models/";
+/* 구글 클라우드 크레딧으로 부르는 길(Vertex). 보내는 글의 꼴은 같고 주소와 키만 다르다. 모델 목록 주소는 없다 */
+export const CREDIT_API = "https://aiplatform.googleapis.com/v1/publishers/google/models/";
+/* 크레딧이 끝나는 날. 이날부터는 카드로 청구될 수 있어 크레딧 길을 막는다 */
+export const CREDIT_END = "2027-02-15";
+export const creditOver = (now = new Date()) => now >= new Date(CREDIT_END + "T00:00:00");
+/** 지금 고른 길의 제미니 키 */
+export const keyOf = (p) => (p.credit ? p.ckey : p.key) || "";
+function apiOf(cfg) {
+  if (!cfg.credit) return API;
+  if (creditOver()) throw new Error("구글 크레딧 기간이 끝났어요(" + CREDIT_END + "). 카드로 청구되지 않게 멈췄어요. 앱 설정에서 AI Studio 키로 바꿔 주세요.");
+  return CREDIT_API;
+}
 export const CATS = ["HARM_CATEGORY_HARASSMENT", "HARM_CATEGORY_HATE_SPEECH", "HARM_CATEGORY_SEXUALLY_EXPLICIT", "HARM_CATEGORY_DANGEROUS_CONTENT"];
 /* 알려진 모델(목록을 못 불러올 때 씀). 출력 한도는 2026-12-05 models 목록 값 */
 export const KNOWN = [
@@ -82,7 +94,7 @@ export function readOut(data) {
   };
 }
 export async function callPlain(model, prompt, cfg, signal) {
-  const res = await fetch(API + model + ":generateContent", { method: "POST", headers: headers(cfg.key), body: JSON.stringify(body(model, prompt, cfg)), signal });
+  const res = await fetch(apiOf(cfg) + model + ":generateContent", { method: "POST", headers: headers(cfg.key), body: JSON.stringify(body(model, prompt, cfg)), signal });
   if (!res.ok) throw await errOf(res);
   return readOut(await res.json());
 }
@@ -91,7 +103,7 @@ export async function callStream(model, prompt, cfg, onDelta, signal) {
   const out = { text: "", thought: "", fin: "", u: {}, ratings: null };
   let res;
   try {
-    res = await fetch(API + model + ":streamGenerateContent?alt=sse", { method: "POST", headers: headers(cfg.key), body: JSON.stringify(body(model, prompt, cfg)), signal });
+    res = await fetch(apiOf(cfg) + model + ":streamGenerateContent?alt=sse", { method: "POST", headers: headers(cfg.key), body: JSON.stringify(body(model, prompt, cfg)), signal });
   } catch (e) { if (e.name === "AbortError") return { ...out, fin: "ABORTED" }; throw e; }
   if (!res.ok) throw await errOf(res);
   const reader = res.body.getReader(), dec = new TextDecoder("utf-8");
