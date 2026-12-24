@@ -33,7 +33,7 @@ const mindList = () => [...Object.entries(MINDS).map(([id, m]) => ({ id, name: m
 const mindOf = (id) => mindList().find((m) => m.id === id) || null;
 const draftOf = (ch) => (B.drafts[ch.id] ||= { order: "", outline: "", takes: [], on: [], off: [] });
 const bookChars = (b) => b.chapters.reduce((n, c) => n + c.body.length, 0);
-const cfg = (over = {}) => ({ key: prefs.key, orKey: prefs.orKey, temp: +prefs.temp, maxTok: +prefs.maxTok, think: prefs.think, thought: !!prefs.thought, sf: prefs.sf, ...over });
+const cfg = (over = {}) => ({ key: G.keyOf(prefs), credit: !!prefs.credit, orKey: prefs.orKey, temp: +prefs.temp, maxTok: +prefs.maxTok, think: prefs.think, thought: !!prefs.thought, sf: prefs.sf, ...over });
 const needKey = (model = prefs.model) => { if (G.hasKey(model, prefs)) return false; toast(`앱 설정에서 ${G.provider(model)} 키를 먼저 넣어 주세요`); return true; };
 
 // ── 시트(아래에서 올라오는 상자) ───────────────────────────
@@ -143,7 +143,7 @@ function vLib() {
       <a class="item" href="#/b/${b.id}"><b>${esc(b.title)}</b><small>${b.chapters.length}화 · ${fmt(bookChars(b))}자 · ${hm(b.updated)}</small></a>
       <button class="icon" data-bk="${b.id}" aria-label="${esc(b.title)} 더 보기">⋯</button></li>`).join("")}</ul>`
       : `<p class="empty">아직 책이 없어요.<br>새 책을 만들거나, 앱 설정에서 백업을 가져오세요.</p>`}
-    ${prefs.key || prefs.orKey ? "" : `<p class="hint" style="margin-top:20px">AI로 쓰려면 <a href="#/set">앱 설정</a>에 Gemini 키나 오픈라우터 키를 넣어 주세요.</p>`}`;
+    ${G.keyOf(prefs) || prefs.orKey ? "" : `<p class="hint" style="margin-top:20px">AI로 쓰려면 <a href="#/set">앱 설정</a>에 Gemini 키나 오픈라우터 키를 넣어 주세요.</p>`}`;
   $("#nb").onclick = async () => {
     const t = await promptSheet("새 책 이름", "", "만들기"); if (t === null) return;
     const b = C.newBook(t.trim() || "새 책"); b.target = prefs.target || 0; b.chapters.push(C.newChapter("1화", ""));
@@ -484,7 +484,7 @@ function friendlyErr(e) {
   if (/오픈라우터 HTTP 403/.test(m)) return "오픈라우터 쪽 검열에 걸렸어요. 다른 모델로 해 보세요. (" + m.slice(0, 160) + ")";
   if (/오픈라우터 HTTP 404/.test(m)) return "오픈라우터에서 그 모델을 찾지 못했어요. 앱 설정에서 모델을 다시 골라 주세요. (" + m.slice(0, 120) + ")";
   if (/오픈라우터 HTTP 429/.test(m)) return "오픈라우터 요청 한도에 걸렸어요. 잠시 뒤 다시 해 주세요.";
-  if (/HTTP 400.*API key|API_KEY_INVALID|HTTP 403/i.test(m)) return "키가 맞지 않아요. 앱 설정에서 키를 확인해 주세요. (" + m.slice(0, 120) + ")";
+  if (/HTTP 400.*API key|API_KEY_INVALID|HTTP 40[13]/i.test(m)) return "키가 맞지 않아요. 앱 설정에서 키를 확인해 주세요. (" + m.slice(0, 120) + ")";
   if (/HTTP 429/.test(m)) return "요청 한도에 걸렸어요. 잠시 뒤 다시 해 주세요. (" + m.slice(0, 120) + ")";
   if (/HTTP 404/.test(m)) return "이 키로는 그 모델을 못 써요. 앱 설정에서 모델 목록을 새로 불러와 보세요. (" + m.slice(0, 120) + ")";
   if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return "인터넷이 끊겼거나 서버에 닿지 못했어요.";
@@ -820,12 +820,15 @@ function vSet() {
   const mopts = (v) => G.modelList().map((m) => `<option value="${m.id}" ${v === m.id ? "selected" : ""}>${esc(m.name)} (${esc(m.id)})</option>`).join("");
   view.innerHTML = `
     <h3 style="margin-top:0">Gemini 키</h3>
-    <input type="password" id="key" value="${esc(prefs.key)}" placeholder="AIza…" autocomplete="off" aria-label="Gemini API 키">
-    <p class="hint">키는 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>에서 받아요. Google로만 보내요.</p>
+    <label class="f" for="gway">어느 돈으로 쓸까요</label><select id="gway">${opt([["", "AI Studio 키"], ["1", "구글 크레딧 (Vertex)"]], prefs.credit ? "1" : "")}</select>
+    ${prefs.credit ? `<input type="password" id="ckey" value="${esc(prefs.ckey)}" placeholder="크레딧 키 붙여 넣기" autocomplete="off" aria-label="구글 크레딧 키" style="margin-top:8px">
+    <p class="hint">구글 클라우드 크레딧에서 빠져요. ${G.CREDIT_END}부터는 카드로 청구되지 않게 앱이 멈춰요. AI Studio 키는 지우지 않고 남겨 둬요.</p>` : `
+    <input type="password" id="key" value="${esc(prefs.key)}" placeholder="AIza…" autocomplete="off" aria-label="Gemini API 키" style="margin-top:8px">
+    <p class="hint">키는 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>에서 받아요. Google로만 보내요.</p>`}
     <h3>오픈라우터 키</h3>
     <input type="password" id="okey" value="${esc(prefs.orKey)}" placeholder="sk-or-…" autocomplete="off" aria-label="오픈라우터 API 키">
     <p class="hint">Claude·GPT·DeepSeek 같은 다른 회사 모델을 이 키 하나로 써요. 오픈라우터로만 보내요. 키는 <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">오픈라우터</a>에서 받아요.</p>
-    <label class="check"><input type="checkbox" id="ksave" ${prefs.save ? "checked" : ""}> 이 기기에 키 저장하기 (두 키 모두)</label>
+    <label class="check"><input type="checkbox" id="ksave" ${prefs.save ? "checked" : ""}> 이 기기에 키 저장하기 (모든 키)</label>
     <p class="hint">키는 이 폰에만 둬요. 저장을 끄면 앱을 닫을 때 잊어요.</p>
     <h3>오픈라우터 모델</h3>
     <ul class="list" id="orpick"></ul>
@@ -859,7 +862,9 @@ function vSet() {
     <p class="hint">처음 열 때 옛 집필방의 책을 옮겨 왔어요. 옛 자료는 지우지 않았어요. 옛 화면에서 더 쓴 게 있으면 "다시 가져오기"로 책을 더해요.</p>
     <p class="hint" style="margin-top:24px">집필방 v3 · 저장: ${storeInfo}</p>`;
   const bind = (id, k, f = (v) => v) => { $("#" + id).onchange = (e) => { prefs[k] = f(e.target.type === "checkbox" ? e.target.checked : e.target.value); savePrefs(); }; };
-  $("#key").oninput = (e) => { prefs.key = C.cleanKey(e.target.value); savePrefs(); };
+  $("#gway").onchange = (e) => { prefs.credit = !!e.target.value; savePrefs(); vSet(); $("#gway").focus(); };
+  if (prefs.credit) $("#ckey").oninput = (e) => { prefs.ckey = C.cleanKey(e.target.value); savePrefs(); };
+  else $("#key").oninput = (e) => { prefs.key = C.cleanKey(e.target.value); savePrefs(); };
   $("#okey").oninput = (e) => { prefs.orKey = C.cleanKey(e.target.value); savePrefs(); };
   paintOR();
   $("#orl").onclick = async () => {
@@ -872,6 +877,7 @@ function vSet() {
   bind("th", "thought"); bind("snd", "send"); bind("kp", "keep", Number); bind("tl", "tail", Number); bind("au", "auto"); bind("sg", "suggest");
   $$("[data-sf]").forEach((s) => s.onchange = () => { prefs.sf[+s.dataset.sf] = s.value; savePrefs(); });
   $("#ml").onclick = async () => {
+    if (prefs.credit) return toast("크레딧 길에서는 목록을 못 불러와요. 카본·네온·아르곤·플래시를 써 주세요", 4000);
     if (!prefs.key) return toast("앱 설정에서 Gemini 키를 먼저 넣어 주세요");
     $("#mls").textContent = "불러오는 중…";
     try { const l = await G.loadModels(prefs.key); prefs.models = l; savePrefs(); vSet(); toast(`모델 ${l.length}개를 불러왔어요`); }
@@ -889,6 +895,7 @@ function vSet() {
         const got = S.readBackup(JSON.parse(rd.result), f.name);
         const n = S.addBooks(lib, got);
         if (got.prefs && got.prefs.key && !prefs.key) { prefs.key = got.prefs.key; prefs.save = !!got.prefs.save; savePrefs(); }
+        if (got.prefs && got.prefs.ckey && !prefs.ckey) { prefs.ckey = got.prefs.ckey; prefs.credit = !!got.prefs.credit; prefs.save = !!got.prefs.save; savePrefs(); }
         if (got.prefs && got.prefs.orKey && !prefs.orKey) { prefs.orKey = got.prefs.orKey; prefs.save = !!got.prefs.save; savePrefs(); }
         save(); toast(`${n}권을 서재에 더했어요`); go("#/");
       } catch (err) { toast("백업 파일을 읽지 못했어요: " + err.message, 5000); }

@@ -13,17 +13,19 @@ export const orModels = () => orPicked;
 
 export const setModels = GM.setModels;
 export const loadModels = GM.loadModels;
+export const keyOf = GM.keyOf;
+export const CREDIT_END = GM.CREDIT_END;
 /** 고를 수 있는 모델: 제미니 목록 + 고른 오픈라우터 모델 */
 export const modelList = () => [...GM.modelList(), ...orPicked.map((m) => ({ ...m, name: m.name + " · 오픈라우터" }))];
 const orOf = (id) => orPicked.find((m) => m.id === id);
 export const modelName = (id) => (OR.isOR(id) ? (orOf(id) ? orOf(id).name : id) : GM.modelName(id));
 /** 그 모델에 필요한 키가 있는지 */
-export const hasKey = (id, prefs) => !!(OR.isOR(id) ? prefs.orKey : prefs.key);
+export const hasKey = (id, prefs) => !!(OR.isOR(id) ? prefs.orKey : GM.keyOf(prefs));
 export const provider = (id) => (OR.isOR(id) ? "오픈라우터" : "Gemini");
 
 /** 거절·막힘 때 차례로 바꿔 볼 모델: 제미니 셋(키가 있을 때) + 고른 오픈라우터 모델(키가 있을 때) */
 export function rescueList(prefs) {
-  const g = prefs.key ? GM.RESCUE.filter((m) => GM.modelList().some((x) => x.id === m)) : [];
+  const g = GM.keyOf(prefs) ? GM.RESCUE.filter((m) => GM.modelList().some((x) => x.id === m)) : [];
   const o = prefs.orKey ? orPicked.map((m) => m.id) : [];
   return [...g, ...o];
 }
