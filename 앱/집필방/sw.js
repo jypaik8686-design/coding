@@ -1,5 +1,5 @@
 // 망 먼저, 끊기면 저장해 둔 것(짤뽑기최적화와 같은 방식). 고친 파일이 바로 보이고, 오프라인이면 마지막으로 받은 것이 뜬다.
-const VERSION = "집필방-v3.2";
+const VERSION = "집필방-v3.3";
 const PRE = "집필방-"; // 같은 주소의 다른 앱 캐시는 건드리지 않는다
 const SHELL = ["./", "index.html", "style.css", "app.js", "core.js", "ai.js", "gemini.js", "openrouter.js", "store.js", "presets.js", "manifest.webmanifest", "icon.svg"];
 

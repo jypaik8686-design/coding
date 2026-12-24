@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0b0c0d" media="(prefers-color-scheme: dark)">
 <meta name="description" content="화마다 AI와 함께 쓰는 소설 작업대">
@@ -19,9 +19,12 @@
   <h1 id="title">집필방</h1>
   <span class="save" id="save" role="status" aria-live="polite"></span>
   <button class="icon" id="more" type="button" aria-label="더 보기" hidden>⋯</button>
+  <button class="icon type" id="type" type="button" aria-label="글자와 화면" hidden>가</button>
   <a class="icon" id="gear" href="#/set" aria-label="앱 설정">⚙︎</a>
 </header>
 <main id="view" tabindex="-1"><p class="empty">여는 중…</p></main>
+<div class="rprog" id="rprog" hidden></div>
+<nav class="chbar" id="chbar" aria-label="화 도구" hidden></nav>
 <nav class="tabs" id="tabs" aria-label="책 안 화면" hidden></nav>
 <dialog class="sheet" id="sheet" aria-labelledby="sheet-h"><div class="in" id="sheet-in"></div></dialog>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
