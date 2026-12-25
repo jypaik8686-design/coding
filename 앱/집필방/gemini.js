@@ -1,5 +1,5 @@
 // 집필방 v3 — Gemini API 부르기. 키는 x-goog-api-key 머리글로만 보낸다(주소에 안 붙인다).
-import { checkKey } from "./core.js";
+import { checkKey, readJSON } from "./core.js";
 export const API = "https://generativelanguage.googleapis.com/v1beta/models/";
 /* 구글 클라우드 크레딧으로 부르는 길(Vertex). 보내는 글의 꼴은 같고 주소와 키만 다르다. 모델 목록 주소는 없다 */
 export const CREDIT_API = "https://aiplatform.googleapis.com/v1/publishers/google/models/";
@@ -141,13 +141,11 @@ export async function call(model, prompt, cfg, onDelta, signal) {
   try { return await callStream(model, prompt, cfg, onDelta, signal); }
   catch (e) { if (e.fallback) { const o = await callPlain(model, prompt, cfg, signal); if (o.text) onDelta(o.text, o.thought); return o; } throw e; }
 }
-/** JSON 답(배열)을 받는다 */
+/** JSON 답(배열 또는 객체)을 받는다 */
 export async function callJSON(model, prompt, cfg, schema, signal) {
   const out = await callPlain(model, prompt, { ...cfg, json: schema, thought: false }, signal);
   if (!out.text) throw new Error("빈 답이 왔어요" + (out.fin ? " (" + out.fin + ")" : ""));
-  let v;
-  try { v = JSON.parse(out.text); } catch { const m = out.text.match(/\[[\s\S]*\]/); if (!m) throw new Error("답을 읽지 못했어요"); v = JSON.parse(m[0]); }
-  return { value: v, u: out.u };
+  return { value: readJSON(out.text, schema.type === "OBJECT"), u: out.u };
 }
 export function costOf(u, model) {
   const pr = PRICE[model]; if (!pr) return null;

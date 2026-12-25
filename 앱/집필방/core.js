@@ -409,6 +409,13 @@ export function whyStopped(out) {
 
 // ── API 키 ─────────────────────────────────────────────────
 /** 붙여 넣을 때 딸려 온 빈칸·보이지 않는 글자를 뺀다 */
+/** AI의 JSON 답 읽기. 앞뒤에 다른 말이 붙어 오면 배열(또는 객체)만 떼어 읽는다 */
+export function readJSON(text, obj = false) {
+  const t = String(text).replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, "");
+  try { return JSON.parse(t); } catch {}
+  const m = t.match(obj ? /\{[\s\S]*\}/ : /\[[\s\S]*\]/);
+  try { return JSON.parse(m[0]); } catch { throw new Error("답을 읽지 못했어요. 다시 해 주세요"); }
+}
 export const cleanKey = (k) => String(k || "").replace(/[\s\u200b-\u200d\u2060\ufeff]/g, "");
 /** 머리글에 실을 수 있는 키인지. 안 되면 알아듣게 오류를 던진다(브라우저의 ISO-8859-1 오류 대신) */
 export function checkKey(k, who) {

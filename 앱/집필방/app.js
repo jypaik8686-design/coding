@@ -1,7 +1,8 @@
-// 집필방 v3 — 화면. 서재 → 화 목록 → 화 화면(본문 + AI 칸). 계산은 core.js, AI는 ai.js(제미니·오픈라우터 갈림길), 저장은 store.js.
+// 집필방 v3 — 화면. 서재 → (새 책 상담) → 화 목록 → 화 화면(본문 + AI 칸). 계산은 core.js·plan.js, AI는 ai.js(제미니·오픈라우터 갈림길), 저장은 store.js.
 import * as C from "./core.js";
 import * as G from "./ai.js";
 import * as S from "./store.js";
+import * as P from "./plan.js";
 import { SKELETON, EDITOR_SKELETON, BUILTIN_STYLES, MINDS, CARD_KINDS } from "./presets.js";
 
 const { esc, fmt } = C;
@@ -114,6 +115,7 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 function parse() {
   const p = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
   if (p[0] === "set") return { name: "set" };
+  if (p[0] === "new") return { name: "new" };
   if (p[0] === "b" && p[1]) {
     if (p[2] === "c" && p[3]) return { name: "ch", book: p[1], ch: p[3] };
     if (p[2] === "r" && p[3]) return { name: "read", book: p[1], ch: p[3] };
@@ -141,7 +143,8 @@ function render() {
   leaveChapter();
   closeSheet();
   if (watcher) { const w = watcher; watcher = null; w.destroy(); }
-  route = parse();
+  const from = route.name; route = parse();
+  if (route.name === "set") { if (from !== "set") setBack = from === "new" ? "#/new" : ""; }
   if (route.book) {
     B = findBook(route.book);
     if (!B) { toast("그 책을 찾지 못했어요"); return go("#/"); }
@@ -157,9 +160,9 @@ function render() {
   if (tabs) $("#tabs").innerHTML = [["chs", "화", ""], ["cards", "설정 카드", "/cards"], ["book", "책 설정", "/book"]]
     .map(([n, l, s]) => `<a href="#/b/${B.id}${s}" ${route.name === n || (n === "chs" && route.name === "check") ? 'aria-current="page"' : ""}>${l}</a>`).join("");
   $("#more").hidden = true; $("#more").onclick = null;
-  ({ lib: vLib, set: vSet, chs: vChapters, ch: vChapter, read: vRead, cards: vCards, book: vBook, check: vCheck })[route.name]();
+  ({ lib: vLib, new: vNew, set: vSet, chs: vChapters, ch: vChapter, read: vRead, cards: vCards, book: vBook, check: vCheck })[route.name]();
   view.focus({ preventScroll: true });
-  if (route.name !== "ch") scrollTo(0, 0);
+  if (route.name !== "ch" && !(route.name === "new" && planPane === "talk" && lib.plan.msgs.length)) scrollTo(0, 0);
 }
 function bar(title, back) {
   $("#title").textContent = title;
@@ -174,17 +177,13 @@ function vLib() {
   bar("집필방", null);
   const books = [...lib.books].sort((a, b) => b.updated - a.updated);
   view.innerHTML = `
-    <div class="head"><h2 class="grow">서재</h2><button class="btn primary" id="nb">+ 새 책</button></div>
+    <div class="head"><h2 class="grow">서재</h2><a class="btn primary" href="#/new">+ 새 책</a></div>
+    ${lib.plan && P.hasWork(P.fixPlan(lib.plan)) ? `<a class="btn pl-res" href="#/new"><small>만들던 새 책 이어서</small><span class="cut">${esc(lib.plan.title || "이름 아직 없음")}</span></a>` : ""}
     ${books.length ? `<ul class="list">${books.map((b) => `<li>
       <a class="item" href="#/b/${b.id}"><b>${esc(b.title)}</b><small>${b.chapters.length}화 · ${fmt(bookChars(b))}자 · ${ago(b.updated)}</small></a>
       <button class="icon" data-bk="${b.id}" aria-label="${esc(b.title)} 더 보기">⋯</button></li>`).join("")}</ul>`
       : `<p class="empty">아직 책이 없어요.<br>새 책을 만들거나, 앱 설정에서 백업을 가져오세요.</p>`}
     ${G.keyOf(prefs) || prefs.orKey ? "" : `<p class="hint" style="margin-top:20px">AI로 쓰려면 <a href="#/set">앱 설정</a>에 Gemini 키나 오픈라우터 키를 넣어 주세요.</p>`}`;
-  $("#nb").onclick = async () => {
-    const t = await promptSheet("새 책 이름", "", "만들기"); if (t === null) return;
-    const b = C.newBook(t.trim() || "새 책"); b.target = prefs.target || 0; b.chapters.push(C.newChapter("1화", ""));
-    lib.books.push(b); save(); go(`#/b/${b.id}`);
-  };
   $$("[data-bk]").forEach((x) => x.onclick = () => bookMenu(findBook(x.dataset.bk)));
 }
 function bookMenu(b) {
@@ -199,6 +198,140 @@ function bookMenu(b) {
       undoToast(`「${b.title}」를 지웠어요`, () => { if (!lib.books.includes(b)) lib.books.splice(Math.min(at, lib.books.length), 0, b); });
     } },
   ]);
+}
+
+// ── 새 책 (AI와 상담하며 설정 칸 채우기) ─────────────────────
+// 만들던 책은 lib.plan에 둔다(화면을 떠나거나 앱을 닫아도 남는다). 계산은 plan.js
+let planCtl = null, planErr = "", planPane = "";
+const planModel = () => (prefs.planModel && G.modelList().some((m) => m.id === prefs.planModel) ? prefs.planModel : prefs.model);
+const planOn = () => route.name === "new";
+const AUTO_SAY = "알아서 정해 줘";
+const FILL_SAY = "지금까지 정한 것에 맞게 빈칸을 네가 알아서 모두 채워 줘. 인물 카드도 만들어 줘.";
+function vNew() {
+  bar("새 책", "#/");
+  const p = (lib.plan = P.fixPlan(lib.plan || P.newPlan(prefs.target)));
+  if (!planPane) planPane = G.hasKey(planModel(), prefs) ? "talk" : "set";
+  view.innerHTML = `
+    <div class="pl-top"><input type="text" id="pl-t" value="${esc(p.title)}" placeholder="책 이름 (나중에 정해도 돼요)" aria-label="책 이름"><button class="btn primary" id="pl-ok">책 만들기</button></div>
+    <div class="seg pl-seg" role="group" aria-label="보기"><button data-p="talk">AI와 상담</button><button data-p="set"></button></div>
+    <div id="pl-pane"></div>
+    <div class="pl-bar" id="pl-bar"><textarea id="pl-in" rows="1" placeholder="떠오른 것을 말하거나, 적어 둔 메모를 붙여 넣으세요" aria-label="AI에게 할 말">${esc(p.text)}</textarea><button class="btn primary" id="pl-go"></button></div>`;
+  $("#pl-t").oninput = (e) => { P.userSet(p, "title", e.target.value); save(); planCount(); };
+  $("#pl-ok").onclick = makePlanBook;
+  $$("[data-p]").forEach((b) => b.onclick = () => { planPane = b.dataset.p; paintPlan(); if (planPane === "talk") planSee(); else scrollTo(0, 0); });
+  const box = $("#pl-in");
+  box.oninput = () => { p.text = box.value; save(); };
+  box.onkeydown = (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.isComposing) { e.preventDefault(); $("#pl-go").click(); } };
+  $("#pl-go").onclick = () => { if (planCtl) return planCtl.abort(); planSay(box.value, true); };
+  more(() => [
+    { label: `상담 모델 바꾸기 (지금 ${G.modelName(planModel())})`, run: () => menuSheet("상담 모델", G.modelList().map((m) => ({ label: m.name + (m.id === planModel() ? " ✓" : ""), run: () => { prefs.planModel = m.id; savePrefs(); toast(m.name + "(으)로 상담해요"); } }))) },
+    { label: "처음부터 다시", danger: true, run: async () => {
+      if (P.hasWork(lib.plan) && !(await confirmSheet("처음부터 다시 할까요?", "상담한 말과 적은 칸을 비워요. 10초 동안 알림에서 되돌릴 수 있어요.", "비우기", true))) return;
+      if (planCtl) planCtl.abort();
+      const old = lib.plan; lib.plan = null; planErr = ""; save(); render();
+      toast("비웠어요", 10000, { label: "되돌리기", run: () => { lib.plan = old; save(); if (planOn()) render(); } });
+    } },
+  ]);
+  paintPlan(); if (planPane === "talk" && p.msgs.length) planSee();
+}
+function planCount() { const n = P.filled(lib.plan), b = $('[data-p="set"]'); if (b) b.textContent = n ? `설정 칸 (${n}개 적음)` : "설정 칸"; }
+function paintPlan() {
+  if (!planOn()) return;
+  const p = lib.plan, pane = $("#pl-pane"), talk = planPane === "talk";
+  planCount();
+  $$("[data-p]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.p === planPane));
+  $("#pl-bar").hidden = !talk; $("#pl-go").textContent = planCtl ? "멈추기" : "보내기"; $("#pl-go").classList.toggle("primary", !planCtl);
+  if (document.activeElement !== $("#pl-t")) $("#pl-t").value = p.title;
+  // 칸에 글을 치는 중이면 다 치고 나올 때 다시 그린다
+  const act = document.activeElement;
+  if (act && pane.contains(act) && act.matches("textarea, input, select")) { act.addEventListener("blur", () => setTimeout(paintPlan, 200), { once: true }); return; }
+  if (talk) paintTalk(p, pane); else paintPlanSet(p, pane);
+}
+/** 마지막에 온 말의 첫 줄이 보이게 굴린다 */
+function planSee() { const l = $$(".msg").pop(); if (l) scrollTo(0, Math.max(0, l.getBoundingClientRect().top + scrollY - barH() - 12)); }
+
+const planVal = (k, v) => (k === "style" ? (styleOf(v) || { name: "안 씀" }).name : k === "target" ? (v ? fmt(v) + "자" : "안 정함") : v || "(빈칸)");
+const cardVal = (c) => (c ? c.text + (c.alias ? ` (다른 이름: ${c.alias})` : "") : "(없음)");
+function changeHTML(ch, i, j) {
+  const card = ch.k === "card", c = ch.to || ch.from;
+  const name = card ? `${c.kind} · ${c.name}${ch.to ? (ch.from && ch.from.name !== ch.to.name ? ` (전 이름 ${ch.from.name})` : "") : " 카드 빼기"}` : P.FIELDS[ch.k];
+  const val = (v) => (card ? cardVal(v) : planVal(ch.k, v));
+  const body = ch.st === "ask"
+    ? `<small>지금: ${esc(val(ch.from))}</small>${ch.to ? `<small class="to">바꿀 글: ${esc(val(ch.to))}</small>` : ""}`
+    : ch.to ? `<small>${esc(val(ch.to))}</small>` : "";
+  const label = ch.st === "done" ? "되돌리기" : ch.st === "ask" ? (ch.to ? "바꾸기" : "빼기") : "다시 적기";
+  return `<li class="${ch.st}"><div class="grow"><b>${esc(name)}</b>${ch.st === "off" ? ' <span class="badge">되돌림</span>' : ""}${body}</div><button class="btn small" data-ch="${i}.${j}" aria-label="${esc(name)} ${label}">${label}</button></li>`;
+}
+function paintTalk(p, pane) {
+  const key = G.hasKey(planModel(), prefs), lastI = p.msgs.length - 1, last = p.msgs[lastI];
+  const starts = ["서로 다른 아이디어 세 개만 던져 줘", "장르부터 하나씩 물어봐 줘", ...(P.filled(p) > (p.target && p.by.target === "user" ? 1 : 0) ? [FILL_SAY] : [])];
+  const chips = planCtl || !key ? [] : !last ? starts : last.role === "ai" ? (last.choices.length ? [...last.choices, AUTO_SAY] : P.filled(p) ? [FILL_SAY] : []) : [];
+  pane.innerHTML = `
+    ${key ? "" : `<div class="banner"><span class="grow">상담하려면 ${esc(G.provider(planModel()))} 키가 필요해요.</span><a class="btn small" href="#/set">키 넣기</a></div>`}
+    ${p.msgs.length ? "" : `<p class="pl-hi">어떤 이야기를 쓰고 싶으세요?<br>한 줄만 말해도 되고, 적어 둔 메모를 통째로 붙여 넣어도 돼요. 정해진 것은 제가 설정 칸에 적을게요.</p>`}
+    ${p.msgs.map((m, i) => `<div class="msg ${m.role === "user" ? "user" : "bot"}"><div class="say">${esc(m.text)}</div>${m.changes && m.changes.length ? `
+      <ul class="chg" aria-label="설정 칸에 적은 것">${m.changes.map((ch, j) => changeHTML(ch, i, j)).join("")}</ul>` : ""}</div>`).join("")}
+    ${planCtl ? `<p class="prog" role="status">생각하는 중… (${esc(G.modelName(planModel()))})</p>` : ""}
+    ${!planCtl && last && last.role === "user" ? `<div class="banner"><span class="grow">${esc(planErr || "답을 못 받았어요.")}</span><button class="btn small" id="pl-re">다시 받기</button></div>` : ""}
+    ${chips.length ? `<div class="chips pl-chips">${chips.map((c, i) => `<button class="chip" data-say="${i}">${esc(c === FILL_SAY ? "빈칸을 알아서 채워 줘" : c)}</button>`).join("")}</div>` : ""}`;
+  $$("[data-say]", pane).forEach((b) => b.onclick = () => planSay(chips[+b.dataset.say]));
+  if ($("#pl-re")) $("#pl-re").onclick = () => planAsk();
+  $$("[data-ch]", pane).forEach((b) => b.onclick = () => {
+    const [i, j] = b.dataset.ch.split(".").map(Number);
+    if (!P.toggleChange(p, p.msgs[i].changes[j])) return toast("그 뒤에 고친 칸이라 그대로 뒀어요. 설정 칸에서 고쳐 주세요", 4000);
+    save(); paintPlan();
+  });
+}
+function paintPlanSet(p, pane) {
+  const tag = (k) => (p[k] && p.by[k] === "ai" ? ' <span class="badge on">AI가 적음</span>' : "");
+  pane.innerHTML = `
+    <button class="btn pl-fill" id="pf-ai" ${planCtl ? "disabled" : ""}>${planCtl ? "AI가 생각하는 중…" : "빈칸을 AI가 채우기"}</button>
+    <label class="f" for="pf-intro">작품 소개${tag("intro")} <span class="hint">(장르·분위기·큰 줄거리)</span></label><textarea id="pf-intro" rows="5">${esc(p.intro)}</textarea>
+    <label class="f" for="pf-style">문체${tag("style")}</label><select id="pf-style"><option value="">안 씀</option>${styles().map((s) => `<option value="${esc(s.id)}" ${p.style === s.id ? "selected" : ""}>${esc(s.name)}${s.summary ? " — " + esc(s.summary) : ""}</option>`).join("")}</select>
+    <label class="f" for="pf-target">한 화 분량${tag("target")} <span class="hint">(공백 빼고, 0이면 안 정함)</span></label><input type="number" id="pf-target" min="0" step="500" inputmode="numeric" value="${p.target || 0}">
+    <div class="head pl-cards"><h3 class="grow">설정 카드 ${p.cards.length || ""}</h3><button class="btn small" id="pf-nc">+ 새 카드</button></div>
+    ${p.cards.length ? `<ul class="list">${p.cards.map((c) => `<li><button class="item" data-c="${esc(c.id)}"><b>${esc(c.name)} <span class="hint">· ${esc(c.kind)}</span></b><small>${esc(c.text.replace(/\s+/g, " ").slice(0, 70)) || "내용 없음"}</small></button>${c.by === "ai" ? '<span class="badge on">AI가 적음</span>' : ""}</li>`).join("")}</ul>` : `<p class="hint">인물·장소·규칙을 한 장씩 적어요. 상담하면 AI가 만들어 줘요.</p>`}
+    <label class="f" for="pf-order">1화에 바라는 것${tag("order")}</label><textarea id="pf-order" rows="4">${esc(p.order)}</textarea>
+    <p class="hint">AI에게 주는 기본 지시는 기본 골격으로 들어가요. 만든 뒤 책 설정에서 바꿀 수 있어요.</p>`;
+  const bind = (id, k, f = (v) => v) => { $("#" + id).oninput = (e) => { P.userSet(p, k, f(e.target.value)); save(); planCount(); const g = $(`label[for="${id}"] .badge`); if (g) g.remove(); }; };
+  bind("pf-intro", "intro"); bind("pf-order", "order"); bind("pf-style", "style"); bind("pf-target", "target", (v) => Math.max(0, +v || 0));
+  const host = { bk: p, done: paintPlan };
+  $("#pf-nc").onclick = () => cardSheet(null, host);
+  $$("[data-c]", pane).forEach((b) => b.onclick = () => cardSheet(p.cards.find((c) => c.id === b.dataset.c), host));
+  $("#pf-ai").onclick = () => { if (needKey(planModel())) return; planPane = "talk"; planSay(FILL_SAY); };
+}
+/** 말을 대화에 넣고 AI를 부른다. typed = 입력칸에서 보낸 말(보내면 칸을 비운다) */
+function planSay(text, typed = false) {
+  text = String(text || "").trim(); if (!text || planCtl || needKey(planModel())) return;
+  const p = lib.plan; p.msgs.push({ role: "user", at: Date.now(), text });
+  if (typed) { p.text = ""; $("#pl-in").value = ""; }
+  planAsk();
+}
+async function planAsk() {
+  if (planCtl || needKey(planModel())) return;
+  const p = lib.plan, model = planModel(), ctl = (planCtl = new AbortController());
+  planErr = ""; save(); paintPlan(); planSee();
+  try {
+    const t0 = Date.now();
+    const r = await G.callJSON(model, P.buildPlanChat(p, styles()), cfg(), P.PLAN_SCHEMA, ctl.signal);
+    if (ctl.signal.aborted || lib.plan !== p) return;
+    addLedger("새 책 상담", model, r.u, (Date.now() - t0) / 1000, p);
+    P.takeAnswer(p, r.value, styles());
+  } catch (e) { planErr = ctl.signal.aborted ? "멈췄어요." : friendlyErr(e); }
+  finally {
+    if (planCtl === ctl) planCtl = null;
+    save();
+    if (planOn()) { paintPlan(); if (planPane === "talk") planSee(); else toast(planErr || "AI 답이 왔어요", 4000, { label: "보기", run: () => { planPane = "talk"; if (planOn()) { paintPlan(); planSee(); } } }); }
+    else if (lib.plan === p) toast(planErr || "새 책 상담에 답이 왔어요", 6000, { label: "보기", run: () => { planPane = "talk"; go("#/new"); } });
+  }
+}
+async function makePlanBook() {
+  const p = lib.plan, asks = p.msgs.flatMap((m) => m.changes || []).filter((c) => c.st === "ask").length;
+  if (asks && !(await confirmSheet("이대로 책을 만들까요?", `AI가 바꾸자고 한 ${asks}곳은 아직 안 바꿨어요. 만들면 지금 적힌 글로 들어가요.`, "만들기"))) return;
+  const b = P.bookFromPlan(p);
+  lib.plan = null; if (planCtl) planCtl.abort(); planErr = ""; planPane = "";
+  lib.books.push(b); save(); location.replace(`#/b/${b.id}`);
+  toast(b.cards.length ? `책을 만들었어요. 설정 카드 ${b.cards.length}장이 들어 있어요` : "책을 만들었어요", 4000);
 }
 
 // ── 화 목록 ───────────────────────────────────────────────
@@ -846,7 +979,8 @@ function vCards() {
   $("#nc").onclick = () => cardSheet(null);
   $$("[data-c]").forEach((b) => b.onclick = () => cardSheet(B.cards.find((c) => c.id === b.dataset.c)));
 }
-function cardSheet(card) {
+/** host = 카드가 든 곳(책 또는 만들던 새 책)과 끝난 뒤 다시 그릴 화면 */
+function cardSheet(card, { bk = B, done = vCards } = {}) {
   const isNew = !card;
   const c = card || { id: C.uid(), kind: "인물", name: "", alias: "", text: "", mode: "auto" };
   openSheet(`<h2 id="sheet-h">${isNew ? "새 카드" : "카드 고치기"}</h2>
@@ -856,17 +990,18 @@ function cardSheet(card) {
     <label class="f" for="k-alias">다른 이름·호칭 <span class="hint">(쉼표로. 이것도 나오면 보내요)</span></label><input type="text" id="k-alias" value="${esc(c.alias)}">
     <label class="f" for="k-text">내용</label><textarea id="k-text" rows="8">${esc(c.text)}</textarea>
     <p class="hint">${fmt(c.text.length)}자</p>
-    <div class="foot">${isNew ? "" : `<button class="btn danger" data-x="del">지우기</button>${c.text.length > 600 ? `<button class="btn" data-x="split">AI로 여러 장으로 나누기</button>` : ""}`}<span class="grow"></span><button class="btn" data-x="no">그만두기</button><button class="btn primary" data-x="ok">${isNew ? "만들기" : "저장"}</button></div>`, (r) => {
+    <div class="foot">${isNew ? "" : `<button class="btn danger" data-x="del">지우기</button>${c.text.length > 600 && bk === B ? `<button class="btn" data-x="split">AI로 여러 장으로 나누기</button>` : ""}`}<span class="grow"></span><button class="btn" data-x="no">그만두기</button><button class="btn primary" data-x="ok">${isNew ? "만들기" : "저장"}</button></div>`, (r) => {
     r.addEventListener("click", async (e) => {
       const x = e.target.closest("[data-x]"); if (!x) return;
       const a = x.dataset.x;
       if (a === "no") return closeSheet();
-      if (a === "del") { if (!(await confirmSheet(`「${c.name}」 카드를 지울까요?`, "", "지우기", true))) return cardSheet(card); B.cards = B.cards.filter((y) => y !== card); save(); return vCards(); }
+      if (a === "del") { if (!(await confirmSheet(`「${c.name}」 카드를 지울까요?`, "", "지우기", true))) return cardSheet(card, { bk, done }); bk.cards = bk.cards.filter((y) => y !== card); save(); return done(); }
       if (a === "split") return splitCard(card);
       c.kind = $("#k-kind", r).value; c.mode = $("#k-mode", r).value; c.name = $("#k-name", r).value.trim(); c.alias = $("#k-alias", r).value.trim(); c.text = $("#k-text", r).value;
       if (!c.name) return toast("이름을 적어 주세요");
-      if (isNew) B.cards.push(c);
-      save(); closeSheet(); vCards();
+      if (bk !== B) c.by = "user"; // 새 책 상담에서 AI가 말없이 바꾸지 않게
+      if (isNew) bk.cards.push(c);
+      save(); closeSheet(); done();
     });
   });
 }
@@ -994,8 +1129,9 @@ function checkHTML(ck) {
 
 // ── 앱 설정 ───────────────────────────────────────────────
 const SF_OPTS = [["OFF", "끔"], ["BLOCK_NONE", "막지 않음"], ["BLOCK_ONLY_HIGH", "높음만 막기"], ["BLOCK_MEDIUM_AND_ABOVE", "중간부터 막기"], ["BLOCK_LOW_AND_ABOVE", "낮음부터 막기"]];
+let setBack = ""; // 새 책을 만들다 왔으면 그리로 돌아간다
 function vSet() {
-  bar("앱 설정", lib.cur && findBook(lib.cur) ? `#/b/${lib.cur}` : "#/");
+  bar("앱 설정", setBack ? setBack : lib.cur && findBook(lib.cur) ? `#/b/${lib.cur}` : "#/");
   const opt = (list, v) => list.map(([a, b]) => `<option value="${a}" ${String(v) === String(a) ? "selected" : ""}>${b}</option>`).join("");
   const mopts = (v) => G.modelList().map((m) => `<option value="${m.id}" ${v === m.id ? "selected" : ""}>${esc(m.name)} (${esc(m.id)})</option>`).join("");
   view.innerHTML = `
@@ -1043,7 +1179,7 @@ function vSet() {
     <p class="hint">옛 집필방 백업(서재 내보내기, 한 권 백업)도 가져올 수 있어요.</p>
     <div class="row-btns" style="margin-top:8px"><button class="btn small" id="old">옛 집필방 서재 다시 가져오기</button><a class="btn small ghost" href="옛판.html">옛 집필방 열기</a></div>
     <p class="hint">처음 열 때 옛 집필방의 책을 옮겨 왔어요. 옛 자료는 지우지 않았어요. 옛 화면에서 더 쓴 게 있으면 "다시 가져오기"로 책을 더해요.</p>
-    <p class="hint" style="margin-top:24px">집필방 v3 · 저장: ${storeInfo}</p>`;
+    <p class="hint" style="margin-top:24px">집필방 v3.5 · 저장: ${storeInfo}</p>`;
   const bind = (id, k, f = (v) => v) => { $("#" + id).onchange = (e) => { prefs[k] = f(e.target.type === "checkbox" ? e.target.checked : e.target.value); savePrefs(); }; };
   $("#look").onclick = typeSheet;
   $("#gway").onchange = (e) => { prefs.credit = !!e.target.value; savePrefs(); vSet(); $("#gway").focus(); };
