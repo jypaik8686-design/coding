@@ -3230,7 +3230,7 @@ const SCREENS = {
         </div>
 ` : `<div class="stage${busy ? " busy" : ""}" style="aspect-ratio:${w}/${h}"><p>${busy ? esc(phase || "뽑는 중…") : "뽑은 그림이 여기 뜸"}</p><small>아래 칸을 채우고 ‘뽑기’</small></div>${quickAsk()}${qReply()}`}
       ${histStrip()}
-      ${errMsg ? `<p class="error" role="alert">${esc(errMsg)}</p>` : ""}
+      ${errMsg ? `<p class="error" role="alert">${esc(errMsg)}${/설정\(오른쪽 위/.test(errMsg) ? ` <a class="toset" href="#/set">설정 열기</a>` : ""}</p>` : ""}
       ${sceneSum()}
       ${promptBlock()}
       <div class="seg seg4" role="group" aria-label="크기">
@@ -3545,9 +3545,9 @@ function wireAsk() {
   });
   on("askUndoc", "click", () => { ui.attachDoc = null; render(); });
   on("askUnpick", "click", () => { clearAttach(); render(); });
-  on("send", "click", () => { const t = askDraft.trim(); if (t) ask(t, { image: ui.withImg && !!now }); });
+  on("send", "click", () => { const t = askDraft.trim(); if (t) ask(t, { image: ui.withImg && !!now }); else document.getElementById("ask")?.focus(); }); // 빈 칸이면 칠 자리로 데려간다
   on("qask", "input", (e) => { askDraft = e.target.value; });
-  const qgo = () => { const t = askDraft.trim(); if (!t || asking) return; ui.qShow = true; ask(t); };
+  const qgo = () => { const t = askDraft.trim(); if (asking) return; if (!t) return document.getElementById("qask")?.focus(); ui.qShow = true; ask(t); };
   on("qsend", "click", qgo);
   on("qask", "keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); qgo(); } });
   on("qhide", "click", () => { ui.qShow = false; render(); });

@@ -778,3 +778,12 @@ button.big small { color: color-mix(in srgb, #fff 75%, transparent); }
 .notice { border-left-color: var(--line2); }
 dialog.appdlg { background: var(--card); border-color: var(--line2); }
 dialog.appdlg button.danger { background: transparent; }
+
+/* 디자인 점검 뒤 고침 (v68, 2026-12-25): 누르는 곳은 모두 44px, 그림 아래 글은 테두리에 안 붙게 */
+button.sm, .refbody button, .wk button, .rgrid .rt.edit input { min-height: 44px; }
+button.mini, .tfw button { min-width: 44px; }
+.result figcaption { padding: 0 10px; } /* 아래 여백은 안 둔다: ♥·✕ 자리가 액자 아래쪽 기준이라 같이 내려온다 */
+details.rs summary, details.sedit summary, details.ck summary { min-height: 44px; line-height: 44px; margin: 0; }
+.error .toset { display: inline-flex; align-items: center; min-height: 44px; margin-left: 6px; color: var(--accent-ink); font-weight: 600; }
+.slot.bgoff > textarea { opacity: .6; }
+@media (max-width: 374px) { .tfw { gap: 4px; } .tfw button { padding: 0 8px; } }
