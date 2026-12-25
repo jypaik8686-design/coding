@@ -1,7 +1,7 @@
 // 집필방 v3 — OpenRouter 부르기. 키는 Authorization 머리글로만 보낸다.
 // 머리글 값은 브라우저가 ISO-8859-1만 받으므로 영문으로만 쓴다(한글이면 fetch가 바로 실패한다).
 // 답은 gemini.js와 같은 모양 {text, thought, fin, u, ratings}으로 돌려줘서 나머지 코드는 어느 쪽인지 몰라도 된다.
-import { checkKey } from "./core.js";
+import { checkKey, readJSON } from "./core.js";
 export const OR_API = "https://openrouter.ai/api/v1/";
 
 /** 모델 id에 "/"가 있으면 오픈라우터 모델(예: anthropic/claude-…, google/gemini-…) */
@@ -170,7 +170,7 @@ export async function call(model, prompt, cfg, onDelta, signal) {
   if (!onDelta) return callPlain(model, prompt, cfg, signal);
   return callStream(model, prompt, cfg, onDelta, signal);
 }
-/** JSON 답(배열)을 받는다. 스키마를 못 받는 모델이면 스키마 없이 한 번 더 */
+/** JSON 답(배열 또는 객체)을 받는다. 스키마를 못 받는 모델이면 스키마 없이 한 번 더 */
 export async function callJSON(model, prompt, cfg, schema, signal) {
   let out;
   try { out = await callPlain(model, prompt, { ...cfg, json: schema, think: "auto" }, signal); }
@@ -179,9 +179,7 @@ export async function callJSON(model, prompt, cfg, schema, signal) {
     out = await callPlain(model, prompt, { ...cfg, think: "auto" }, signal);
   }
   if (!out.text) throw new Error("빈 답이 왔어요" + (out.fin ? " (" + out.fin + ")" : ""));
-  let v;
-  const t = out.text.replace(/^```(?:json)?\s*|\s*```$/g, "");
-  try { v = JSON.parse(t); } catch { const m = t.match(/\[[\s\S]*\]/); if (!m) throw new Error("답을 읽지 못했어요"); v = JSON.parse(m[0]); }
+  let v = readJSON(out.text, String(schema && schema.type).toLowerCase() === "object");
   if (String(schema && schema.type).toLowerCase() === "array" && v && !Array.isArray(v) && Array.isArray(v.items)) v = v.items;
   return { value: v, u: out.u };
 }
