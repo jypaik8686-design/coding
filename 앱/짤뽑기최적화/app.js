@@ -814,6 +814,7 @@ async function failText(res) {
   const hint = res.status === 401 ? "토큰이 틀렸거나 만료됨. 설정(오른쪽 위 톱니바퀴)에서 다시 넣기."
     : res.status === 429 ? "요청이 너무 잦거나 다른 생성이 돌고 있음. 잠시 뒤 직접 다시 누르기."
     : res.status === 402 ? "NovelAI가 결제 쪽에서 막음. NovelAI 계정에서 구독과 남은 Anlas 보기."
+    : res.status === 400 ? "NovelAI가 이 설정을 안 받음. 참고 그림을 끄거나 모델·크기를 바꿔 다시 누르기."
     : res.status >= 500 ? "NovelAI 서버 쪽 오류. 잠시 뒤 다시 누르기."
     : "";
   return `${hint} (서버 ${res.status}${said ? `: ${said}` : ""})`.trim();
@@ -969,7 +970,7 @@ async function pngFromResponse(buf) {
   for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) {
     if (dv.getUint32(i, true) === 0x06054b50) { e = i; break; }
   }
-  if (e < 0) throw new Error("받은 것이 zip도 PNG도 아님");
+  if (e < 0) throw new Error("NovelAI가 그림이 아닌 것을 보냄. 잠시 뒤 다시 누르기. (zip도 PNG도 아님)");
   const cd = dv.getUint32(e + 16, true);
   if (dv.getUint32(cd, true) !== 0x02014b50) throw new Error("zip 목록을 못 읽음");
   const method = dv.getUint16(cd + 10, true), csize = dv.getUint32(cd + 20, true), lho = dv.getUint32(cd + 42, true);
