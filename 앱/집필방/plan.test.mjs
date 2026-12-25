@@ -45,6 +45,10 @@ assert.ok(q.system.includes("또 고침 [작가가 적음]")); assert.ok(q.syste
 
 P.toggleChange(p, say(p, { order: "버린 시작" }).changes[0]); assert.ok(/되돌린 것[\s\S]*버린 시작/.test(P.planSystem(p, ST)));
 
+// 모든 칸이 필수(빼면 모델이 말만 하고 안 보낸다), 빈 값은 바꾸지 않는다
+assert.deepEqual([...P.PLAN_SCHEMA.required].sort(), Object.keys(P.PLAN_SCHEMA.properties).sort());
+assert.equal(say(p, { title: "", intro: "", style: "", target: 0, order: "", cards: [], drop: [] }).changes.length, 0); p.msgs.pop();
+
 // 6) 책 만들기
 P.userSet(p, "intro", "무협. 어둡다."); P.userSet(p, "order", "시험에서 떨어진다");
 const b = fixBook(P.bookFromPlan(p));

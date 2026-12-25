@@ -26,16 +26,19 @@ export function userSet(p, k, v) { p[k] = v; if (v) p.by[k] = "user"; else delet
 
 // ── AI에 보내는 꼴 ─────────────────────────────────────────
 const S = { type: "STRING" };
+// 모든 칸이 필수다. 빼도 되게 두면 제미니 카본이 "적었다"고 말만 하고 칸을 안 보낸다(2026-12-26 실제로 겪음). 안 바꿀 칸은 빈 값.
+// reply가 맨 뒤라야 적은 칸을 보고 말한다(제미니는 propertyOrdering, 나머지는 properties 차례).
+const ORDER = ["title", "intro", "style", "target", "order", "cards", "drop", "choices", "reply"];
 export const PLAN_SCHEMA = {
   type: "OBJECT",
   properties: {
-    reply: S,
-    choices: { type: "ARRAY", items: S },
     title: S, intro: S, style: S, target: { type: "INTEGER" }, order: S,
-    cards: { type: "ARRAY", items: { type: "OBJECT", properties: { kind: S, name: S, was: S, alias: S, text: S }, required: ["kind", "name", "text"] } },
+    cards: { type: "ARRAY", items: { type: "OBJECT", properties: { kind: S, name: S, was: S, alias: S, text: S }, required: ["kind", "name", "was", "alias", "text"] } },
     drop: { type: "ARRAY", items: S },
+    choices: { type: "ARRAY", items: S },
+    reply: S,
   },
-  required: ["reply", "choices"],
+  required: ORDER, propertyOrdering: ORDER,
 };
 const who = (by) => (by === "ai" ? "네가 적음" : "작가가 적음");
 function stateText(p, styles) {
@@ -57,17 +60,18 @@ export function planSystem(p, styles) {
     "- 물을 때는 choices에 서로 확실히 다른 답 2~4개를 넣는다. 하나하나가 작가가 그대로 보낼 수 있는 40자 안팎의 말이어야 한다. 물을 것이 없으면 빈 배열.\n" +
     "- 아이디어를 달라고 하면 뻔한 것을 피하고 서로 다른 셋을 낸다. 허점이 보이면 한 줄로 짚고 고칠 길을 같이 낸다. 정하는 것은 작가다.\n\n" +
     "【칸에 적는 법】\n" +
-    "- 작가가 말했거나 고른 것만 적는다. 네 제안은 작가가 고르기 전에는 칸에 적지 말고 말로만 한다.\n" +
-    "- 작가가 \"알아서 정해\", \"채워 줘\"처럼 맡기면 네가 정해서 적고, 중요한 것을 무엇으로 정했는지 reply에 밝힌다.\n" +
+    "- 작가가 말했거나 고른 것만 적는다. 네 제안은 작가가 고르기 전에는 칸에 적지 말고 말로만 한다. 문체도 작가가 고르거나 맡겼을 때만 적는다.\n" +
+    "- 작가가 \"알아서 정해\", \"채워 줘\"처럼 맡기면 네가 정해서 적고, 중요한 것(목표, 분량 숫자, 문체)을 무엇으로 정했는지 reply에 밝힌다.\n" +
     "- 작가가 긴 메모를 주면 빠뜨리지 말고 알맞은 칸과 카드로 나눠 적는다. 이름·숫자는 원문 그대로 둔다.\n" +
-    "- 이번에 새로 적거나 바꿀 칸만 답에 넣는다. 그대로 둘 칸은 빼거나 빈 글로 둔다. 넣는 칸은 덧붙일 글이 아니라 완성된 전체 글로 쓴다.\n" +
+    "- 말로만 적었다고 하지 마라. reply에서 적었다고 한 것은 반드시 이번 답의 그 칸과 cards에 실제로 들어 있어야 한다. 앱은 칸에 든 것만 적는다.\n" +
+    "- 이번에 새로 적거나 바꿀 칸만 채운다. 그대로 둘 칸은 \"\", 0, []로 둔다. 칸에는 완성된 글만 쓰고 혼잣말, 후보 나열, (가제) 같은 말은 넣지 않는다. 채우는 칸은 덧붙일 글이 아니라 완성된 전체 글로 쓴다.\n" +
     "- [작가가 적음] 칸은 작가가 바꾸라고 했을 때만 넣는다. 넣어도 작가가 단추로 허락해야 바뀌니, reply에서 바꿨다고 말하지 말고 바꿀지 물어라.\n" +
     "- intro: 장르, 분위기, 큰 줄거리 방향을 3~6문장. title: 책 이름. order: 1화에서 일어날 일과 마지막 장면. target: 한 화 글자 수(공백 뺌), 작가가 말했을 때만.\n" +
     "- style: 아래 문체 이름 가운데 하나를 그대로.\n" +
     `- cards: 인물 한 명, 장소 하나, 규칙 하나마다 카드 한 장. kind는 ${CARD_KINDS.join("·")} 가운데 하나, name은 짧은 이름, alias는 다른 호칭을 쉼표로. 있는 카드를 고칠 때는 name을 똑같이 쓰고, 이름을 바꿀 때는 was에 옛 이름을 쓴다. 뺄 카드는 이름을 drop에 넣는다.\n\n` +
     "【문체 이름】\n" + styles.map((s) => `- ${s.name}: ${s.summary || ""}`).join("\n") + "\n\n" +
     "【지금 설정 칸】\n" + stateText(p, styles) + "\n\n" +
-    "【답하는 꼴】\nJSON 객체 하나만 낸다: {\"reply\":\"작가에게 하는 말\",\"choices\":[],\"title\":\"\",\"intro\":\"\",\"style\":\"\",\"target\":0,\"order\":\"\",\"cards\":[{\"kind\":\"\",\"name\":\"\",\"was\":\"\",\"alias\":\"\",\"text\":\"\"}],\"drop\":[]}";
+    "【답하는 꼴】\nJSON 객체 하나만 낸다: {\"title\":\"\",\"intro\":\"\",\"style\":\"\",\"target\":0,\"order\":\"\",\"cards\":[{\"kind\":\"\",\"name\":\"\",\"was\":\"\",\"alias\":\"\",\"text\":\"\"}],\"drop\":[],\"choices\":[],\"reply\":\"작가에게 하는 말\"}";
 }
 /** 지난 말들 → 대화. 잇달아 온 같은 쪽 말은 하나로 합친다(제미니는 번갈아 와야 한다) */
 export function buildPlanChat(p, styles) {
