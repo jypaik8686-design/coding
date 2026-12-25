@@ -32,6 +32,18 @@ let toastT = null;
 /** act = {label, run}: 알림에 단추를 단다 */
 function toast(msg, ms = 2600, act = null) { const t = $("#toast"); t.textContent = msg; if (act) { ms = Math.max(ms, 6000); const b = document.createElement("button"); b.textContent = act.label; b.onclick = () => { t.hidden = true; act.run(); }; t.append(b); } t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), ms); }
 function save() { if (B) B.updated = Date.now(); S.saveLib(lib); }
+/** 지운 것을 알림에서 바로 되살린다. back = 제자리에 다시 넣는 일 */
+function undoToast(msg, back) {
+  toast(msg, 10000, { label: "되돌리기", run: () => { back(); S.saveLib(lib); if (route.name === "lib" || route.name === "chs") render(); toast("되살렸어요"); } });
+}
+function dropChapter(bk, ch) {
+  const at = bk.chapters.indexOf(ch), d = bk.drafts[ch.id], rc = bk.recaps[ch.id]; if (at < 0) return;
+  bk.chapters = bk.chapters.filter((c) => c !== ch); delete bk.drafts[ch.id]; delete bk.recaps[ch.id]; save();
+  undoToast(`「${ch.title || "제목 없음"}」를 지웠어요`, () => {
+    if (bk.chapters.includes(ch)) return;
+    bk.chapters.splice(Math.min(at, bk.chapters.length), 0, ch); if (d) bk.drafts[ch.id] = d; if (rc) bk.recaps[ch.id] = rc; bk.updated = Date.now();
+  });
+}
 function savePrefs() { S.savePrefs(prefs); }
 function download(name, data, type = "text/plain;charset=utf-8") {
   const blob = data instanceof Uint8Array ? new Blob([data], { type }) : new Blob([data], { type });
@@ -62,13 +74,15 @@ function openSheet(html, bind) {
   const f = $("#sheet-in [autofocus]"); f && f.focus();
 }
 function closeSheet() { if (sheet.open) sheet.close(); }
+/** 닫힘 알림은 한 박자 늦게 온다. 메뉴에서 바로 다음 시트를 열면 앞 시트의 알림이 오므로, 열려 있으면 못 들은 척한다 */
+function onSheetClosed(fn) { const h = () => { if (sheet.open) return; sheet.removeEventListener("close", h); fn(); }; sheet.addEventListener("close", h); }
 sheet.addEventListener("click", (e) => { if (e.target === sheet) closeSheet(); });
 function confirmSheet(title, text, okLabel, danger = false) {
   return new Promise((res) => {
     openSheet(`<h2 id="sheet-h">${esc(title)}</h2>${text ? `<p class="hint">${esc(text)}</p>` : ""}<div class="foot"><button class="btn" data-x="no">그만두기</button><button class="btn ${danger ? "danger" : "primary"}" data-x="ok">${esc(okLabel)}</button></div>`, (r) => {
       r.addEventListener("click", (e) => { const x = e.target.closest("[data-x]"); if (!x) return; closeSheet(); res(x.dataset.x === "ok"); });
     });
-    sheet.addEventListener("close", () => res(false), { once: true });
+    onSheetClosed(() => res(false));
   });
 }
 function promptSheet(title, value = "", okLabel = "확인", multiline = false) {
@@ -77,7 +91,7 @@ function promptSheet(title, value = "", okLabel = "확인", multiline = false) {
     openSheet(`<h2 id="sheet-h">${esc(title)}</h2><div style="margin-top:12px">${field}</div><div class="foot"><button class="btn" data-x="no">그만두기</button><button class="btn primary" data-x="ok">${esc(okLabel)}</button></div>`, (r) => {
       r.addEventListener("click", (e) => { const x = e.target.closest("[data-x]"); if (!x) return; const v = $("#ps", r).value; closeSheet(); res(x.dataset.x === "ok" ? v : null); });
     });
-    sheet.addEventListener("close", () => res(null), { once: true });
+    onSheetClosed(() => res(null));
   });
 }
 function menuSheet(title, items) {
@@ -179,8 +193,10 @@ function bookMenu(b) {
     { label: "복사본 만들기", run: () => { const c = C.fixBook(JSON.parse(JSON.stringify(b))); c.id = C.uid(); c.title += " 복사본"; c.chapters.forEach((x) => (x.id = C.uid())); c.recaps = {}; c.drafts = {}; lib.books.push(c); save(); render(); toast("복사본을 만들었어요"); } },
     { label: "원고 .txt로 받기", run: () => download(C.safeName(b.title) + ".txt", C.bookText(b)) },
     { label: "이 책 지우기", danger: true, run: async () => {
-      if (!(await confirmSheet(`「${b.title}」를 지울까요?`, `${b.chapters.length}화가 모두 사라지고 되돌릴 수 없어요. 먼저 서재를 내보내 두면 안전해요.`, "지우기", true))) return;
+      if (!(await confirmSheet(`「${b.title}」를 지울까요?`, `${b.chapters.length}화가 모두 사라져요. 지운 뒤 10초 동안만 알림에서 되돌릴 수 있어요. 먼저 서재를 내보내 두면 안전해요.`, "지우기", true))) return;
+      const at = lib.books.indexOf(b);
       lib.books = lib.books.filter((x) => x !== b); if (lib.cur === b.id) lib.cur = null; save(); render();
+      undoToast(`「${b.title}」를 지웠어요`, () => { if (!lib.books.includes(b)) lib.books.splice(Math.min(at, lib.books.length), 0, b); });
     } },
   ]);
 }
@@ -211,8 +227,8 @@ function vChapters() {
   $$("[data-dn]").forEach((x) => x.onclick = () => { const i = +x.dataset.dn; [B.chapters[i + 1], B.chapters[i]] = [B.chapters[i], B.chapters[i + 1]]; save(); vChapters(); });
   $$("[data-del]").forEach((x) => x.onclick = async () => {
     const c = B.chapters[+x.dataset.del];
-    if (!(await confirmSheet(`「${c.title}」를 지울까요?`, c.body.trim() ? `${fmt(c.body.length)}자가 사라지고 되돌릴 수 없어요.` : "", "지우기", true))) return;
-    B.chapters = B.chapters.filter((y) => y !== c); delete B.drafts[c.id]; delete B.recaps[c.id]; save(); vChapters();
+    if (!(await confirmSheet(`「${c.title}」를 지울까요?`, c.body.trim() ? `${fmt(c.body.length)}자예요. 지운 뒤 10초 동안 알림에서 되돌릴 수 있어요.` : "", "지우기", true))) return;
+    dropChapter(B, c); vChapters();
   });
   let qt = null;
   $("#q").oninput = (e) => { clearTimeout(qt); qt = setTimeout(() => showHits(e.target.value), 200); };
@@ -278,7 +294,7 @@ function vChapter() {
     <button class="btn primary seltool" id="seltool" hidden>고른 부분 다시 쓰기</button>
     <div id="sugg"></div>
     <section class="ai" id="ai" aria-label="AI로 쓰기">
-      <div class="ai-h"><h2 class="grow">AI로 쓰기</h2><button class="icon" id="ai-x" aria-label="AI 칸 닫기">✕</button></div>
+      <div class="ai-h"><h2 class="grow">AI로 쓰기</h2><button class="btn small" id="ai-top" hidden>↑ 지시 고치기</button><button class="icon" id="ai-x" aria-label="AI 칸 닫기">✕</button></div>
       <label class="f" for="order">이번 화에 바라는 것 <span class="hint">(비워도 돼요)</span></label>
       <textarea id="order" rows="3" placeholder="예: 이강이 청운각 시험에서 떨어진다. 마지막은 사형의 웃음.">${esc(d.order)}</textarea>
       <details class="fold"><summary><span class="cut" id="osum"></span></summary><div class="opts">
@@ -312,6 +328,11 @@ function vChapter() {
   const osum = () => { const s = d.styleId === "-" ? null : styleOf(d.styleId || B.styleId), m = prefs.mind === "off" ? null : mindOf(prefs.mind); $("#osum").textContent = [G.modelName(prefs.model), s ? s.name : "문체 안 씀", ...(m ? [m.name] : []), (prefs.takes || 1) + "판"].join(" · "); };
   osum();
   $("#ai-x").onclick = () => openAi(false);
+  $("#ai").onscroll = () => { $("#ai-top").hidden = $("#ai").scrollTop < 90; };
+  $("#ai-top").onclick = () => { $("#ai").scrollTop = 0; $("#order").focus({ preventScroll: true }); };
+  // 제목이 화면 위로 지나가면 머리줄에 몇 화인지 보인다
+  const io = new IntersectionObserver(([e]) => { if (!ct.isConnected) return io.disconnect(); $("#title").textContent = e.isIntersecting ? B.title : ct.value || "제목 없음"; }, { rootMargin: "-52px 0px 0px" });
+  io.observe(ct);
   $("#order").onkeydown = (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); runWrite("write"); } };
   body.addEventListener("focus", () => { if (matchMedia("(pointer: coarse)").matches) { document.body.classList.add("typing"); paintBar(); } });
   body.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== $("#body")) { document.body.classList.remove("typing"); paintBar(); } }, 120));
@@ -331,8 +352,8 @@ function vChapter() {
     { label: "앱 설정", run: () => go("#/set") },
     { label: "다음 화 만들기", run: () => { const c = C.newChapter(C.nextTitle(B), ""); B.chapters.splice(i + 1, 0, c); save(); go(`#/b/${B.id}/c/${c.id}`); } },
     { label: "이 화 지우기", danger: true, run: async () => {
-      if (!(await confirmSheet(`「${ch.title}」를 지울까요?`, "되돌릴 수 없어요.", "지우기", true))) return;
-      openBody = null; B.chapters = B.chapters.filter((c) => c !== ch); delete B.drafts[ch.id]; save(); go(`#/b/${B.id}`);
+      if (!(await confirmSheet(`「${ch.title}」를 지울까요?`, "지운 뒤 10초 동안 알림에서 되돌릴 수 있어요.", "지우기", true))) return;
+      openBody = null; dropChapter(B, ch); go(`#/b/${B.id}`);
     } },
   ]);
   paintCards(); paintOutline(); paintGo(); paintTakes(); paintSugg();
@@ -378,7 +399,7 @@ function paintBar() {
     return;
   }
   const i = B.chapters.indexOf(ch), prev = B.chapters[i - 1], next = B.chapters[i + 1], d = draftOf(ch), mine = running && running.chId === ch.id;
-  const label = mine ? (gotChars(d) ? `쓰는 중 ${fmt(gotChars(d))}자` : "쓰는 중…") : document.body.classList.contains("ai-open") ? (matchMedia(WIDE).matches ? "AI 칸 닫기" : "본문 보기") : d.takes.length ? `받은 글 ${d.takes.length}개` : "AI로 쓰기";
+  const label = mine ? (gotChars(d) ? `쓰는 중 ${fmt(gotChars(d))}자` : "쓰는 중…") : document.body.classList.contains("ai-open") ? (matchMedia(WIDE).matches ? "AI 칸 닫기" : "본문 보기") : d.takes.length ? `받은 글 보기${d.takes.length > 1 ? ` (${d.takes.length})` : ""}` : "AI로 쓰기";
   box.dataset.m = "nav"; box.className = "chbar"; box.onpointerdown = box.onmousedown = box.onclick = null;
   box.innerHTML = `${prev ? `<a href="#/b/${B.id}/c/${prev.id}" aria-label="이전 화: ${esc(prev.title)}">‹ 이전</a>` : `<span></span>`}
     <a href="#/b/${B.id}/r/${ch.id}">읽기</a><button class="btn ${document.body.classList.contains("ai-open") && !mine ? "" : "primary"}" id="ai-o" aria-expanded="${document.body.classList.contains("ai-open")}">${label}</button>
@@ -482,7 +503,7 @@ function paintTakes() {
       ${t.thought ? `<details><summary>생각 요약 보기</summary><pre></pre></details>` : ""}
       ${t.state === "run" ? "" : `<footer>
         ${t.text ? (t.mode === "continue" || ch.body.trim() ? `<button class="btn small primary" data-a="append">끝에 붙이기</button>` : `<button class="btn small primary" data-a="replace">본문에 넣기</button>`) : ""}
-        ${t.text && t.mode !== "continue" && ch.body.trim() ? `<button class="btn small" data-a="replace">바꾸기</button>` : ""}
+        ${t.text && t.mode !== "continue" && ch.body.trim() ? `<button class="btn small" data-a="replace">본문과 바꾸기</button>` : ""}
         ${t.text ? `<button class="btn small" data-a="more">더 받기</button>` : ""}
         <button class="btn small ghost" data-a="drop">버리기</button></footer>`}
     </article>`).join("");

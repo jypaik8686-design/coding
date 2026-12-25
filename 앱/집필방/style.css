@@ -1,7 +1,7 @@
 /* 집필방 v3 — 폰 먼저(390x844). 회색조 + 포인트 색 하나, 1px 선과 여백으로 나눈다. 채운 버튼은 화면마다 하나. */
 :root {
   --bg: #ffffff; --card: #f6f7f8; --card2: #eef0f2; --line: #e3e5e8; --line2: #c9cdd3;
-  --ink: #16181b; --ink2: #33373d; --dim: #6b7079; --accent: #4f5bd5; --accent-ink: #3d48b8;
+  --ink: #16181b; --ink2: #33373d; --dim: #646972; --accent: #4f5bd5; --accent-ink: #3d48b8;
   --danger: #c93c3c; --ok: #2f8a57; --ins: #d9f2e3; --del: #fbe0e0;
   --r: 8px; --bar: 52px; --tabs: 56px;
   --sans: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
@@ -11,7 +11,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
     --bg: #0b0c0d; --card: #141517; --card2: #1b1c1f; --line: #26282c; --line2: #3a3c42;
-    --ink: #eef0f2; --ink2: #cfd4db; --dim: #8d929b; --accent: #6c78e6; --accent-ink: #9aa4ff;
+    --ink: #eef0f2; --ink2: #cfd4db; --dim: #8d929b; --accent: #5c68da; --accent-ink: #9aa4ff;
     --danger: #f07070; --ok: #5cc28a; --ins: #173a27; --del: #46201f; color-scheme: dark;
   }
 }
@@ -22,7 +22,7 @@
 }
 :root[data-theme="night"] {
   --bg: #121110; --card: #1b1a18; --card2: #252320; --line: #2d2a27; --line2: #45413b;
-  --ink: #d8d2c6; --ink2: #c2bbae; --dim: #989184; --accent: #6470d8; --accent-ink: #a3abff;
+  --ink: #d8d2c6; --ink2: #c2bbae; --dim: #989184; --accent: #5a66d0; --accent-ink: #a3abff;
   --danger: #f07070; --ok: #5cc28a; --ins: #173a27; --del: #46201f; color-scheme: dark;
 }
 :root[data-face="sans"] { --read: var(--sans); }
@@ -226,5 +226,6 @@ table.ledger td:first-child, table.ledger th:first-child { text-align: left; }
   .chbar { justify-content: center; grid-template-columns: 110px 110px 200px 110px; }
   body.ai-open .chbar { right: 440px; }
 }
+@media (max-width: 374px) { .take footer { gap: 4px; padding-left: 6px; padding-right: 6px; } .take footer .btn { padding: 0 6px; font-size: 13px; } }
 @media (prefers-reduced-motion: reduce) { .bar { transition: none; } }
 @media (min-width: 720px) { .go { grid-template-columns: 2fr 1fr 1fr; } }
